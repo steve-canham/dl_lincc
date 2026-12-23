@@ -1,27 +1,17 @@
 mod processor;
-pub mod data_access;
+pub mod mon_helper;
 pub mod gen_helper;
 
 use crate::data_models::data_vecs::*;
 use crate::data_models::db_models::*;
 use crate::helpers::string_extensions::*;
-use crate::{AppError, DownloadResult};
+use crate::setup::setup_structs::DownloadResult;
+use crate::AppError;
 use sqlx::{Pool, Postgres};
 use reqwest::Client;
 use scraper::{Html, Selector, ElementRef};
 
-//use log::info;
-
-pub async fn setup_sd_tables(pool: &Pool<Postgres>) -> Result<(), AppError> {
-
-    let sql = include_str!("../../sql/sd_tables.sql");
-
-    sqlx::raw_sql(sql).execute(pool)
-    .await
-    .map_err(|e| AppError::SqlxError(e, sql.to_string()))?;
-
-    Ok(())
-}
+use log::info;
 
 pub async fn obtain_summary_data(base_url: &String, pool: &Pool<Postgres>) -> Result<DownloadResult, AppError> {
 
@@ -40,16 +30,17 @@ pub async fn obtain_summary_data(base_url: &String, pool: &Pool<Postgres>) -> Re
 
     let document = Html::parse_document(&response_text);
 
+    let table_selector = Selector::parse("#results-table-wrapper").unwrap();
     let row_selector = Selector::parse("tr").unwrap();
     
-    let name_selector = Selector::parse("td._name>a").unwrap();
-    let acronym_selector = Selector::parse("td._acronym>a").unwrap();
-    let resources_selector = Selector::parse("td._available_resources>div").unwrap();
+    let name_selector = Selector::parse("td._name > a").unwrap();
+    let acronym_selector = Selector::parse("td._acronym > a").unwrap();
+    let resources_selector = Selector::parse("td._available_resources > div").unwrap();
     let period_selector = Selector::parse("td._period > div").unwrap();
     let accnum_selector = Selector::parse("td._accession_number > div").unwrap();
     let biolincc_url_selector = Selector::parse("td._biolincc_url > a").unwrap();
     let ctrial_selector = Selector::parse("td._clinical_trial_urls > div").unwrap();
-    let cohort_selector = Selector::parse("td._cohort_type>div").unwrap();
+    let cohort_selector = Selector::parse("td._cohort_type > div").unwrap();
     let conds_selector = Selector::parse("td._conditions > div").unwrap();
     let drest_selector = Selector::parse("td._data_restrictions_commuse > div").unwrap();
     let srest_selector = Selector::parse("td._specimen_restrictions_commuse > div").unwrap();
@@ -75,145 +66,164 @@ pub async fn obtain_summary_data(base_url: &String, pool: &Pool<Postgres>) -> Re
     let mut n = 0;
     let mut added = 0;
 
-    for (row_num, row) in document.select(&row_selector).enumerate() {
-        if row_num > 0 {
-            let names: Vec<ElementRef>= row.select(&name_selector).collect();
-            let acronyms: Vec<ElementRef>= row.select(&acronym_selector).collect();
-            let acc_nums: Vec<ElementRef>= row.select(&accnum_selector).collect();
-            let urls: Vec<ElementRef>= row.select(&biolincc_url_selector).collect();
-            let tids: Vec<ElementRef>= row.select(&ctrial_selector).collect();
-            let periods: Vec<ElementRef>= row.select(&stper_selector).collect();
-            let study_types: Vec<ElementRef>= row.select(&study_type_selector).collect();
-            let cohort_types: Vec<ElementRef>= row.select(&cohort_selector).collect();
-            let coll_types: Vec<ElementRef>= row.select(&period_selector).collect();
-            let backgrounds: Vec<ElementRef>= row.select(&bg_selector).collect();
-            let designs: Vec<ElementRef>= row.select(&design_selector).collect();
-            let participants: Vec<ElementRef>= row.select(&pts_selector).collect();
-            let conditions: Vec<ElementRef>= row.select(&conds_selector).collect();
-            let addit_features: Vec<ElementRef>= row.select(&extrasd_selector).collect();
-            let websites: Vec<ElementRef>= row.select(&website_selector).collect();
-            let relateds: Vec<ElementRef>= row.select(&relsts_selector).collect();
-            let resources: Vec<ElementRef>= row.select(&resources_selector).collect();
-            let has_datas: Vec<ElementRef>= row.select(&hasdata_selector).collect();
-            let public_uses: Vec<ElementRef>= row.select(&puds_selector).collect();
-            let has_specs: Vec<ElementRef>= row.select(&hasspec_selector).collect();
-            let materials: Vec<ElementRef>= row.select(&mat_selector).collect();
-            let data_comm_rests: Vec<ElementRef>= row.select(&drest_selector).collect();
-            let data_area_rests: Vec<ElementRef>= row.select(&darea_selector).collect();
-            let irb_app_reqds: Vec<ElementRef>= row.select(&irbrest_selector).collect();
-            let spec_comm_rests: Vec<ElementRef>= row.select(&srest_selector).collect();
-            let spec_gen_rests: Vec<ElementRef>= row.select(&sgenrest_selector).collect();
-            let spec_gen_alloweds: Vec<ElementRef>= row.select(&sgenallow_selector).collect();
-            let spec_nongen_rests: Vec<ElementRef>= row.select(&srestnongen_selector).collect();
-            let specific_rests: Vec<ElementRef>= row.select(&spcons_selector).collect();
-
-            let mut study_summary = StudySumm {
-                name: names[0].inner_html().trim().to_string(),
-                acronym: acronyms[0].inner_html().trim().to_string(),
-                acc_num: make_string_option(acc_nums[0].inner_html().trim()),
-                biolincc_url: urls[0].inner_html().trim().to_string(),
-                ctrial_ids: make_string_option(tids[0].inner_html().trim()),
-                study_period: make_string_option(periods[0].inner_html().trim()),
-                study_type: study_types[0].inner_html().trim().to_string(),
-                cohort_type: make_string_option(cohort_types[0].inner_html().trim()),
-                collection_type: coll_types[0].inner_html().trim().to_string(),
-                background: make_cleaned_string_option(backgrounds[0].inner_html().trim()),
-                design: make_cleaned_string_option(designs[0].inner_html().trim()),
-                participants: make_cleaned_string_option(participants[0].inner_html().trim()),
-                condition: make_string_option(conditions[0].inner_html().trim()),
-                addit_feature: make_string_option(addit_features[0].inner_html().trim()),
-                website: make_string_option(websites[0].inner_html().trim()),
-                related: make_string_option(relateds[0].inner_html().trim()),
-                resources_available: resources[0].inner_html().trim().to_string(),
-                has_data: make_true_false_bool_option(has_datas[0].inner_html().trim()),  
-                is_public_use: make_yes_no_bool_option(public_uses[0].inner_html().trim()), 
-                has_specimens: make_true_false_bool_option(has_specs[0].inner_html().trim()),    
-                material: make_string_option(materials[0].inner_html().trim()),
-                data_comm_rest: make_yes_no_bool_option(data_comm_rests[0].inner_html().trim()),
-                data_area_rest: make_yes_no_bool_option(data_area_rests[0].inner_html().trim()), 
-                irb_app_reqd: make_true_false_bool_option(irb_app_reqds[0].inner_html().trim()),  
-                spec_comm_rest: make_yes_no_bool_option(spec_comm_rests[0].inner_html().trim()), 
-                spec_gen_rest: make_yes_no_bool_option(spec_gen_rests[0].inner_html().trim()), 
-                spec_gen_allowed: make_string_option(spec_gen_alloweds[0].inner_html().trim()),  
-                spec_nongen_rest: make_yes_no_bool_option(spec_nongen_rests[0].inner_html().trim()), 
-                specific_rest: make_specific_rest_string_option(specific_rests[0].inner_html().trim()),  
-            };
-
+    let results_tables: Vec<ElementRef> = document.select(&table_selector).collect();
+    match results_tables.len() {
+        1 => {},  
+        _ => { let msg = "No (or multiple) div with id 'results-table-wrapper' found - cannot proceed.";
+               return Err(AppError::MissingProgramParameter(msg.to_string()))},
+    }
+    let results_table = results_tables[0];
+    
+    for (row_num, row) in results_table.select(&row_selector).enumerate() {
+        if row_num > 0 {            // skip over initial header row
+            
+            let acronyms: Vec<ElementRef> = row.select(&acronym_selector).collect();
+            let mut acronym = get_string_from(acronyms);
             let mut add = true;
-            if study_summary.acronym.ends_with("(non-BioLINCC)") {
+            if acronym.ends_with("(non-BioLINCC)") {
 
                 // Ignore 6 of these 8 non-biolinnc resources - 
                 // They are either not studies or are duplicated by bio-lincc studies.
 
-                if study_summary.acronym.starts_with("LAM") || study_summary.acronym.starts_with("REDS IV-RESPONSE") {
-                    study_summary.acronym= study_summary.acronym.replace("(non-BioLINCC)", "").trim().to_string();
+                if acronym.starts_with("LAM") || acronym.starts_with("REDS IV-RESPONSE") {
+                    acronym = acronym.replace("(non-BioLINCC)", "").trim().to_string();
                 }
                 else {
                     add = false;
                 }
             }
 
-            if add {   // Neither really studies, or duplicated by studies
+            if add {   
+
+                let names: Vec<ElementRef> = row.select(&name_selector).collect();
+                let acc_nums: Vec<ElementRef> = row.select(&accnum_selector).collect();
+                let urls: Vec<ElementRef> = row.select(&biolincc_url_selector).collect();
+                let tids: Vec<ElementRef> = row.select(&ctrial_selector).collect();
+                let periods: Vec<ElementRef> = row.select(&stper_selector).collect();
+                let study_types: Vec<ElementRef> = row.select(&study_type_selector).collect();
+                let cohort_types: Vec<ElementRef> = row.select(&cohort_selector).collect();
+                let coll_types: Vec<ElementRef> = row.select(&period_selector).collect();
+                let backgrounds: Vec<ElementRef> = row.select(&bg_selector).collect();
+                let designs: Vec<ElementRef> = row.select(&design_selector).collect();
+                let participants: Vec<ElementRef> = row.select(&pts_selector).collect();
+                let conditions: Vec<ElementRef> = row.select(&conds_selector).collect();
+                let addit_features: Vec<ElementRef> = row.select(&extrasd_selector).collect();
+                let websites: Vec<ElementRef> = row.select(&website_selector).collect();
+                let relateds: Vec<ElementRef> = row.select(&relsts_selector).collect();
+                let resources: Vec<ElementRef> = row.select(&resources_selector).collect();
+                let has_datas: Vec<ElementRef> = row.select(&hasdata_selector).collect();
+                let public_uses: Vec<ElementRef> = row.select(&puds_selector).collect();
+                let has_specs: Vec<ElementRef> = row.select(&hasspec_selector).collect();
+                let materials: Vec<ElementRef> = row.select(&mat_selector).collect();
+                let data_comm_rests: Vec<ElementRef> = row.select(&drest_selector).collect();
+                let data_area_rests: Vec<ElementRef> = row.select(&darea_selector).collect();
+                let irb_app_reqds: Vec<ElementRef> = row.select(&irbrest_selector).collect();
+                let spec_comm_rests: Vec<ElementRef> = row.select(&srest_selector).collect();
+                let spec_gen_rests: Vec<ElementRef> = row.select(&sgenrest_selector).collect();
+                let spec_gen_alloweds: Vec<ElementRef> = row.select(&sgenallow_selector).collect();
+                let spec_nongen_rests: Vec<ElementRef> = row.select(&srestnongen_selector).collect();
+                let specific_rests: Vec<ElementRef> = row.select(&spcons_selector).collect();
+
+                let study_summary = StudySumm {
+                    name: get_string_from(names),
+                    acronym: acronym,
+                    acc_num: get_string_option_from(acc_nums),
+                    biolincc_url: get_string_from(urls),
+                    ctrial_ids: get_string_option_from(tids),
+                    study_period: get_string_option_from(periods),
+                    study_type: get_string_from(study_types),
+                    cohort_type: get_string_option_from(cohort_types),
+                    collection_type: get_string_from(coll_types),
+                    background: get_cleaned_string_option_from(backgrounds),
+                    design: get_cleaned_string_option_from(designs),
+                    participants: get_cleaned_string_option_from(participants),
+                    condition: get_string_option_from(conditions),
+                    addit_feature: get_string_option_from(addit_features),
+                    website: get_string_option_from(websites),
+                    related: get_string_option_from(relateds),
+                    resources_available: get_string_from(resources),
+                    has_data: get_bool_option(has_datas),  
+                    is_public_use: get_bool_option(public_uses), 
+                    has_specimens: get_bool_option(has_specs),    
+                    material: get_string_option_from(materials),
+                    data_comm_rest: get_bool_option(data_comm_rests),
+                    data_area_rest: get_bool_option(data_area_rests), 
+                    irb_app_reqd: get_bool_option(irb_app_reqds),  
+                    spec_comm_rest: get_bool_option(spec_comm_rests), 
+                    spec_gen_rest: get_bool_option(spec_gen_rests), 
+                    spec_gen_allowed: get_string_option_from(spec_gen_alloweds),  
+                    spec_nongen_rest: get_bool_option(spec_nongen_rests), 
+                    specific_rest: get_specific_rest_option(specific_rests),  
+                };
+
                 summ_recs.add(&study_summary);
                 added += 1;
-                
             }
 
             n = row_num as i32;
-
         }
     }
 
     summ_recs.shrink_to_fit();
     summ_recs.store_data(pool).await?;
 
-
     file_res.num_checked = n;
     file_res.num_added = added;
     file_res.num_downloaded = added;
+
+    info!("");
+    info!("total rows checked: {n}");
+    info!("total records downloaded: {added}");
     
     Ok(file_res)
 
 }
 
-fn make_string_option(input: &str) -> Option<String> {
-    if input == "" {None} else {Some(input.to_string())}
+
+// Use only for those fields that can be guaranteed to be present 
+// name, acronym, BIOLINCC link etc.
+
+fn get_string_from(nodes: Vec<ElementRef>) -> String {
+    nodes[0].inner_html().trim().to_string()
 }
 
-fn make_cleaned_string_option(input: &str) -> Option<String> {
-    let opt = if input == "" {None} else {Some(input.to_string())};
-    opt.clean_multiline()
+// Use for string fields that may not be present (empty td)
+
+fn get_string_option_from(nodes: Vec<ElementRef>) -> Option<String> {
+    let td_content = nodes[0].inner_html().trim().to_string();
+     match td_content.as_str() {
+        "" => None,
+        _ => Some(td_content),
+     }
 }
 
-fn make_yes_no_bool_option(input: &str) -> Option<bool> {
-    if input == "" || input == "Not Applicable" 
-        {None} 
-    else { 
-        if input == "Yes"
-         {Some(true)}
-        else {
-            Some(false)
-        }
+// Use for long string fields that may need the text cleaning
+
+fn get_cleaned_string_option_from(nodes: Vec<ElementRef>) -> Option<String> {
+    get_string_option_from(nodes).clean_multiline()
+}
+
+// For boolean fields that use Yes, No, or True, False, or Not Applicable
+
+fn get_bool_option(nodes: Vec<ElementRef>) -> Option<bool> {
+    let td_content = nodes[0].inner_html().trim().to_string();
+    match td_content.as_str() {
+        "" => None,
+        "Not Applicable" => None,
+        "Yes" => Some(true), 
+        "True" => Some(true), 
+        _ => Some(false), 
     }
 }
 
-fn make_true_false_bool_option(input: &str) -> Option<bool> {
-    if input == "" || input == "Not Applicable" 
-        {None} 
-    else { 
-        if input == "True"
-         {Some(true)}
-        else {
-            Some(false)
-        }
-    }
-}
+// Use only for specific restrictions text field
 
-fn make_specific_rest_string_option(input: &str) -> Option<String> {
-    if input == "" || input.starts_with("None")
-        {None} 
-    else { 
-        Some(input.to_string())
+fn get_specific_rest_option(nodes: Vec<ElementRef>) -> Option<String> {
+    let td_content = nodes[0].inner_html().trim().to_string();
+    match td_content.as_str() {
+       "" => None,
+       _ if td_content.starts_with("None") => None,
+       _ => Some(td_content),
     }
 }
 

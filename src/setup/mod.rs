@@ -2,106 +2,80 @@
 pub mod cli_reader;
 pub mod config_reader;
 pub mod log_helper;
-pub mod create_tables;
+pub mod db_pars;
+pub mod setup_structs;
 
 use std::fs;
+use std::ffi::OsString;
+use directories::ProjectDirs;
 use std::sync::OnceLock;
 use crate::err::AppError;
-use sqlx::postgres::{PgPoolOptions, PgConnectOptions, PgPool};
 use std::path::PathBuf;
-use std::time::Duration;
-use sqlx::ConnectOptions;
 use config_reader::Config;
-use cli_reader::CliPars;
+use setup_structs::{CliPars, InitParams};
 
-
-pub struct InitParams {
-    pub base_url: String,
-    pub log_folder_path: PathBuf,
-    pub importing: bool,
-    pub transforming: bool,
-}
 
 pub static LOG_RUNNING: OnceLock<bool> = OnceLock::new();
 
-pub fn get_params(cli_pars: CliPars, config_string: &String) -> Result<InitParams, AppError> {
 
-    let config_file: Config = config_reader::populate_config_vars(&config_string)?; 
-    let base_url = config_file.data.base_url;
+pub fn get_command_line_args(args: Vec<OsString>) -> Result<CliPars, AppError> {
+    
+    // CLI parameters collected first, in this instance mainly to conform with other systems.
+    
+    cli_reader::fetch_valid_arguments(args)
+}
 
-    let log_folder_path = config_file.folders.log_folder_path;  
-    if !folder_exists(&log_folder_path) {
-        fs::create_dir_all(&log_folder_path)?;
-    }
-   
+pub fn get_config_file_args()-> Result<Config, AppError> {
+    
+    // The config data is then processed to create a Config object, which includes 
+    // database connection parameters, and parent folders for logs and source data.
+
+    let config_path = obtain_config_file_path()?;  // The OS dependent location of the config file.
+
+    let config_string = fs::read_to_string(&config_path)
+            .map_err(|e| AppError::IoReadErrorWithPath(e, config_path.to_owned()))?;
+
+    config_reader::populate_config_vars(&config_string)
+}
+
+pub fn combine_args(cli_pars: CliPars, config: Config) -> Result<InitParams, AppError> {
+    
+    let base_url = config.data.base_url;
+
+    let log_folder_path = config.folders.log_folder_path;  
+    match log_folder_path.try_exists() {
+        Ok(true) => {},                      // already exists
+        _ => fs::create_dir_all(&log_folder_path)?, 
+    };
+       
     Ok(InitParams {
         base_url: base_url,
         log_folder_path: log_folder_path,
         importing: cli_pars.importing,
         transforming: cli_pars.transforming,
+        coding: cli_pars.coding,
     })
-
-}
-
-fn folder_exists(folder_name: &PathBuf) -> bool {
-    let res = match folder_name.try_exists() {
-        Ok(true) => true,
-        Ok(false) => false, 
-        Err(_e) => false,           
-    };
-    res
 }
 
 
-pub async fn get_mon_db_pool() -> Result<PgPool, AppError> {  
+fn obtain_config_file_path() -> Result<PathBuf, AppError> {
 
-    // Establish DB name and thence the connection string
-    // (done as two separate steps to allow for future development).
-    // Use the string to set up a connection options object and change 
-    // the time threshold for warnings. Set up a DB pool option and 
-    // connect using the connection options object.
+     if let Some(config) = ProjectDirs::from("eu", "canhamis", "dl_lincc") {
+         let config_folder = config.config_dir().to_path_buf();
+         let file_name = "config.toml";
+         Ok(config_folder.join(file_name))
+ 
+         // Linux:   /home/<user name>/.config/dl_lincc/config.toml
+         // Windows: C:\Users\<user name>\AppData\Roaming\canhamis\dl_lincc\config.toml
+         // macOS:   /Users/<user name>/Library/Application Support/eu.canhamis.dl_lincc/config.toml
 
-    let db_name = match config_reader::fetch_mon_db_name() {
-        Ok(n) => n,
-        Err(e) => return Err(e),
-    };
-
-    let db_conn_string = config_reader::fetch_db_conn_string(&db_name)?;  
-   
-    let mut opts: PgConnectOptions = db_conn_string.parse()
-                    .map_err(|e| AppError::DBPoolError("Problem with parsing conection string".to_string(), e))?;
-    opts = opts.log_slow_statements(log::LevelFilter::Warn, Duration::from_secs(3));
-
-    PgPoolOptions::new()
-        .max_connections(5) 
-        .connect_with(opts).await
-        .map_err(|e| AppError::DBPoolError(format!("Problem with connecting to database {} and obtaining Pool", db_name), e))
-}
-
-
-pub async fn get_src_db_pool() -> Result<PgPool, AppError> {  
-
-    // Establish DB name and thence the connection string
-    // (done as two separate steps to allow for future development).
-    // Use the string to set up a connection options object and change 
-    // the time threshold for warnings. Set up a DB pool option and 
-    // connect using the connection options object.
-
-    let db_name = match config_reader::fetch_src_db_name() {
-        Ok(n) => n,
-        Err(e) => return Err(e),
-    };
-
-    let db_conn_string = config_reader::fetch_db_conn_string(&db_name)?;  
-   
-    let mut opts: PgConnectOptions = db_conn_string.parse()
-                    .map_err(|e| AppError::DBPoolError("Problem with parsing conection string".to_string(), e))?;
-    opts = opts.log_slow_statements(log::LevelFilter::Warn, Duration::from_secs(3));
-
-    PgPoolOptions::new()
-        .max_connections(5) 
-        .connect_with(opts).await
-        .map_err(|e| AppError::DBPoolError(format!("Problem with connecting to database {} and obtaining Pool", db_name), e))
+     }   
+     else {
+         println!("Odd! - Unable to identify an OS-specific location for the configuration file");
+         Err(AppError::ConfigurationError(
+             "No folder for config file found".to_string(), 
+             "Fatal error - unable to proceed".to_string()))
+     }
 }
 
 
@@ -115,7 +89,7 @@ pub fn establish_log(params: &InitParams) -> Result<(), AppError> {
     Ok(())
 }
 
-pub fn log_set_up() -> bool {
+pub fn log_set_up() -> bool {       // used to check if log has been established
     match LOG_RUNNING.get() {
         Some(_) => true,
         None => false,
@@ -154,8 +128,8 @@ src_db_name="biolincc"
         let args : Vec<&str> = vec!["dummy target"];
         let test_args = args.iter().map(|x| x.to_string().into()).collect::<Vec<OsString>>();
         let cli_pars = cli_reader::fetch_valid_arguments(test_args).unwrap();
-
-        let res = get_params(cli_pars, &config_string).unwrap();
+        let config = config_reader::populate_config_vars(&config_string).unwrap();
+        let res = combine_args(cli_pars, config).unwrap();
         
         assert_eq!(res.base_url, "https://biolincc.nhlbi.nih.gov/studies/p=1");
         assert_eq!(res.log_folder_path, PathBuf::from("/home/steve/Data/MDR logs/biolincc"));
@@ -187,8 +161,8 @@ src_db_name="biolincc"
         let args : Vec<&str> = vec!["dummy target", "-i", "-t"];
         let test_args = args.iter().map(|x| x.to_string().into()).collect::<Vec<OsString>>();
         let cli_pars = cli_reader::fetch_valid_arguments(test_args).unwrap();
-
-        let res = get_params(cli_pars, &config_string).unwrap();
+        let config = config_reader::populate_config_vars(&config_string).unwrap();
+        let res = combine_args(cli_pars, config).unwrap();
 
         assert_eq!(res.base_url, "https://biolincc.nhlbi.nih.gov/studies/p=1");
         assert_eq!(res.log_folder_path, PathBuf::from("/home/steve/Data/MDR logs/biolincc"));

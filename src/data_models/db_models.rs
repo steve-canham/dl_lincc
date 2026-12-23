@@ -30,3 +30,4 @@ pub struct StudySumm {
     pub spec_nongen_rest: Option<bool>,  // No, Yes, Not Applicable
     pub specific_rest: Option<String>,   // Includes None, None.
 }
+

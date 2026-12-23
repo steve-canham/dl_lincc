@@ -12,18 +12,19 @@ path = "src/main.rs"
 name = "dl_lincc"
 
 [dependencies]
-serde = { version = "1.0.217", features = ["derive"] }
-serde_json = "1.0.145"
-thiserror = "2.0.17"
-sqlx = { version = "0.8.6", features = [ "runtime-tokio", "postgres", "macros", "chrono" ] }
-tokio = { version = "1.48.0", features = ["macros", "rt"]}
-clap = { version = "4.5.53", features = ["cargo"] }
-chrono = { version = "0.4.42", features = ["clock"] }
-log = "0.4.29"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.24"
+sqlx = { version = "0.9.1", features = [ "runtime-tokio", "postgres", "macros", "chrono" ] }
+tokio = { version = "1.55.0", features = ["macros", "rt"]}
+clap = { version = "4.6.10", features = ["cargo"] }
+chrono = { version = "0.4.46", features = ["clock"] }
+log = "0.4.35"
 log4rs = "1.4.0"
-toml = "0.9.8"
+toml = "1.2.3"
 csv = "1.4.0"
-regex = "1.12.2"
-reqwest = { version = "0.13.2", features = ["blocking", "json"] }
-scraper = "0.26.0"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", features = ["blocking", "json"] }
+scraper = "0.29.0"
+directories = "6.0.0"
 

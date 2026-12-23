@@ -8,7 +8,7 @@
 use chrono::Local;
 use std::path::PathBuf;
 use crate::err::AppError;
-use crate::setup::InitParams;
+use super::setup_structs::InitParams;
 
 use log::{info, LevelFilter};
 use log4rs::{
