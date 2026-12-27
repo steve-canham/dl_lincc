@@ -1,33 +1,79 @@
 
+
+#[derive(sqlx::FromRow)]
 pub struct StudySumm {
-    pub name: String,
     pub acronym: String,
-    pub acc_num: Option<String>,
+    pub name: String,
+    pub accession_number: Option<String>,
+    
     pub biolincc_url: String,
     pub ctrial_ids: Option<String>,
     pub study_period: Option<String>,
-    pub study_type: String,
+    pub study_type: Option<String>,
     pub cohort_type: Option<String>,
-    pub collection_type: String,
-    pub background: Option<String>,
-    pub design: Option<String>,
-    pub participants: Option<String>,
     pub condition: Option<String>,
-    pub addit_feature: Option<String>,
+
+    pub objectives: Option<String>,
+    pub background: Option<String>,
+
+    pub participants: Option<String>,
+    pub design: Option<String>,
+    
     pub website: Option<String>,
     pub related: Option<String>,
-    pub resources_available: String,
+    
     pub has_data: Option<bool>,     // false, true
-    pub is_public_use: Option<bool>,  // Yes, No
-    pub has_specimens: Option<bool>,         // false, true          
-    pub material: Option<String>,
+    pub irb_app_reqd: Option<bool>,      // false, true
     pub data_comm_rest: Option<bool>,  // No, Yes, Not Applicable
     pub data_area_rest: Option<bool>,   // No, Yes, Not Applicable
-    pub irb_app_reqd: Option<bool>,      // false, true
+
+    pub has_specimens: Option<bool>,         // false, true          
+    pub material: Option<String>,
     pub spec_comm_rest: Option<bool>,     // No, Yes, Not Applicable
-    pub spec_gen_rest: Option<bool>,     // No, Yes, Not Applicable
     pub spec_gen_allowed: Option<String>,   // No, Yes, Yes, For Some specimens, Not Applicable
+    pub spec_gen_rest: Option<bool>,     // No, Yes, Not Applicable
     pub spec_nongen_rest: Option<bool>,  // No, Yes, Not Applicable
+
     pub specific_rest: Option<String>,   // Includes None, None.
 }
+
+pub struct Study {
+    pub sd_sid: String,
+    pub name: String,
+    pub biolincc_url: String,
+    pub study_type: Option<String>,
+    pub cohort_type: Option<String>,
+    pub description: String,
+}
+
+
+pub struct StudyIdentifier {
+    pub sd_sid: String,
+    pub id_value: String,
+    pub id_type_id: i32,
+}
+
+pub struct StudyCondition {
+    pub sd_sid: String,
+    pub condition: String,
+
+}
+
+pub struct StudyIES {
+    pub sd_sid: String,
+    pub ies_statement: String,
+}
+
+pub struct StudyDate {
+    pub sd_sid: String,
+    pub orig_string: Option<String>,
+    pub start_year: Option<i32>,
+    pub start_month: Option<i32>,
+    pub start_day: Option<i32>,
+    pub end_year: Option<i32>,
+    pub end_month: Option<i32>,
+    pub end_day: Option<i32>,
+}
+
+
 

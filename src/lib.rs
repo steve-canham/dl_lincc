@@ -8,6 +8,7 @@ mod sql;
 
 use download::mon_helper::{get_next_download_id, update_dl_event_record};
 use crate::sql::create_sd_tables::create_sd_tables;
+use crate::sql::create_ad_tables::create_ad_tables;
 use err::AppError;
 use std::ffi::OsString;
 
@@ -29,12 +30,15 @@ pub async fn run(args: Vec<OsString>) -> Result<(), AppError> {
         
         create_sd_tables(&src_pool).await?;
         let dl_id = get_next_download_id("All, scraped from Biolinnc web site", &mon_pool).await?;
-        let res = download::obtain_summary_data(&params.base_url, &src_pool).await?;
+        let res = download::scrape_website_data(&params.base_url, &src_pool).await?;
         update_dl_event_record (dl_id, res, &mon_pool).await?;
         
     }
 
+    if params.transforming {
+        create_ad_tables(&src_pool).await?;   // recreated each time
 
+    }
     
     Ok(())  
 }
