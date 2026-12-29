@@ -1,3 +1,64 @@
+use crate::AppError;
+use reqwest::Client;
+
+
+
+pub async fn establish_client() -> Result<Client, AppError> {
+
+    let client = Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| AppError::ReqError (e, "Building client".to_string()))?;
+
+    Ok(client)
+}
+
+
+
+pub async fn scrape_page_text(client: &Client, url: &String) -> Result<String, AppError> {
+
+    let response_text = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?
+            
+            .error_for_status()
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?
+            
+            .text()
+            .await
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+
+    
+            // let response = client.get(url).send().await
+   //     .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+  //  let response_text = response.text().await
+ //       .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+
+    Ok(response_text)
+}
+
+
+pub async fn _scrape_page_text_delayed(req: &Client, url: &String, _delay: i32, _variation: i32) -> Result<String, AppError> {
+
+    // insert delay here - actual delay will be +/- up to variation 
+    // milliseconds around the set delay figure.
+    
+
+    let response = req.get(url).send().await
+        .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+    let response_text = response.text().await
+        .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+
+    Ok(response_text)
+}
+
+
+
+
+
 /* 
 
 use regex::Regex;
@@ -6,11 +67,6 @@ pub trait StringExtensions {
     fn tidy(&self) -> Option<String>;
     fn replace_unicodes(&self) -> Option<String>;
     fn replace_tags_and_unicodes(&self) -> Option<String>;
-}
-
-pub trait DateExtensions {
-    fn as_iso_date(&self) -> Option<String>;
-    fn get_time_units(&self) -> String; 
 }
 
 

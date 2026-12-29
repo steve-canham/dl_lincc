@@ -56,7 +56,6 @@ pub struct StudyIdentifier {
 pub struct StudyCondition {
     pub sd_sid: String,
     pub condition: String,
-
 }
 
 pub struct StudyIES {
@@ -64,9 +63,24 @@ pub struct StudyIES {
     pub ies_statement: String,
 }
 
+pub struct StudyRelatedStudy {
+    pub sd_sid: String,
+    pub related_study: String,
+}
+
+pub struct StudyFeature {
+    pub sd_sid: String,
+    pub type_id: i32,
+    pub type_name: String,
+    pub category_id: i32,
+    pub category: String,
+}
+
 pub struct StudyDate {
     pub sd_sid: String,
     pub orig_string: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
     pub start_year: Option<i32>,
     pub start_month: Option<i32>,
     pub start_day: Option<i32>,
@@ -74,6 +88,18 @@ pub struct StudyDate {
     pub end_month: Option<i32>,
     pub end_day: Option<i32>,
 }
+
+
+pub struct StudyDoc {
+    pub sd_sid: String,
+    pub type_id: Option<String>,
+    pub link: Option<String>,
+    pub doc_type: Option<String>,
+    pub details: Option<String>,
+    
+}
+
+
 
 
 

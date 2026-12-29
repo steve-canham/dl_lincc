@@ -31,7 +31,7 @@ pub enum AppError {
     ClapError(#[from] clap::Error),
 
     #[error("Error when processing reqwest command: {0:?}")]
-    ReqError(#[from] reqwest::Error),
+    ReqError(#[source] reqwest::Error, String),
 
     #[error("JSON processing error: {0:?}")]
     SerdeError(#[from] serde_json::Error),
@@ -89,7 +89,7 @@ pub fn report_error(e: AppError) -> () {
 
         AppError::CsvError(e) => print_simple_error (e.to_string(), "CSV ERROR"),
 
-        AppError::ReqError(e) => print_simple_error (e.to_string(), "Reqwest ERROR"),
+        AppError::ReqError(e, s) => print_error(e.to_string(), s, "Reqwest ERROR"),
 
         AppError::ParseError(e) => print_simple_error (e.to_string(), "PARSE INT ERROR"),
     }

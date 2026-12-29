@@ -61,6 +61,8 @@ drop table if exists sd.study_dates;
 create table sd.study_dates (
     sd_sid                   varchar     primary key
   , orig_string              varchar
+  , start_date               varchar
+  , end_date                 varchar
   , start_year               int
   , start_month              int
   , start_day                int
@@ -72,29 +74,13 @@ create table sd.study_dates (
 
 drop table if exists sd.study_features;
 create table sd.study_features (
-    sd_sid                   varchar     primary key
-  , interventions            varchar
-  , comparator               varchar
-  , control                  varchar
-  , purpose                  varchar
-  , allocation               varchar
-  , concealment              varchar
-  , sequencing               varchar
-  , masking                  varchar
-  , assignment               varchar
-  , other_design_features    varchar
-  , endpoint                 varchar
-  , phase                    varchar
-  , stat_methods             varchar
-  , masking_participants     varchar
-  , masking_clinicians       varchar
-  , masking_assessors        varchar
-  , masking_analysts         varchar
-  , obs_purpose              varchar
-  , obs_duration             varchar
-  , obs_selection            varchar
-  , obs_timing               varchar
+    sd_sid                   varchar     
+  , type_id                  int
+  , type_name                varchar
+  , category_id              int
+  , category                 varchar
 );
+create index study_features_id on sd.study_features(sd_sid);
 
 
 drop table if exists sd.study_identifiers;
@@ -122,6 +108,14 @@ create table sd.study_ies (
 create index study_ies_id on sd.study_ies(sd_sid);
 
 
+drop table if exists sd.study_related_studies;
+create table sd.study_related_studies (
+    sd_sid                   varchar
+  , related_study            varchar
+);
+create index study_rel_studies_id on sd.study_related_studies(sd_sid);
+
+
 drop table if exists sd.funding_sources;
 create table sd.funding_sources (
     sd_sid                   varchar
@@ -130,23 +124,6 @@ create table sd.funding_sources (
   , country                  varchar
 );
 create index funding_sources_id on sd.funding_sources(sd_sid);
-
-
-drop table if exists sd.data_sharing_statements;
-create table sd.data_sharing_statements (
-    sd_sid                   varchar
-  , ipd_availability         varchar
-  , available_to_whom        varchar
-  , availability_conditions  varchar
-  , data_to_be_shared        varchar
-  , for_what_analyses_types  varchar
-  , timeframe_from           varchar
-  , timeframe_to             varchar
-  , mechanism                varchar
-  , extra_considerations     varchar
-);
-create index data_sharing_statements_id on sd.data_sharing_statements(sd_sid);
-
 
 drop table if exists sd.supporting_documents;
 create table sd.supporting_documents (

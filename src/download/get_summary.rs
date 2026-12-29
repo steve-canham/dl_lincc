@@ -5,28 +5,18 @@ use crate::helpers::string_extensions::*;
 use crate::setup::setup_structs::DownloadResult;
 use crate::AppError;
 use sqlx::{Pool, Postgres};
-use reqwest::Client;
 use scraper::{Html, Selector, ElementRef};
 use log::info;
 
 
-pub async fn obtain_summary_data(base_url: &String, pool: &Pool<Postgres>) -> Result<DownloadResult, AppError> {
+pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) -> Result<DownloadResult, AppError> {
 
-    let client = Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .connect_timeout(std::time::Duration::from_secs(5))
-            .build()?;
-
-    let response = client.get(base_url)
-        .send().await?;
-
-    let response_text = response.text().await?;
-    
     let mut summ_recs = StudySumms::new(400);
     let mut file_res = DownloadResult::new();
 
     let document = Html::parse_document(&response_text);
     let table_selector = Selector::parse("#results-table-wrapper").unwrap();
+    
     let row_selector = Selector::parse("tr").unwrap();
 
     let acronym_selector = Selector::parse("td._acronym > a").unwrap();

@@ -17,6 +17,7 @@ pub async fn run(args: Vec<OsString>) -> Result<(), AppError> {
     let cli = setup::get_command_line_args(args)?;
     let config = setup::get_config_file_args()?;
     let params = setup::combine_args(cli, config)?;
+    
     let mon_pool = setup::db_pars::get_mon_db_pool().await?;  // pool for the monitoring db
     let src_pool = setup::db_pars::get_src_db_pool().await?;  // pool for the source specific db
     setup::establish_log(&params)?;

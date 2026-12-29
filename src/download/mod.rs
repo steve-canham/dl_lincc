@@ -1,25 +1,24 @@
-mod processor;
 mod get_summary;
 mod get_details;
 pub mod mon_helper;
-pub mod gen_helper;
+mod gen_helper;
 
 use crate::setup::setup_structs::DownloadResult;
+use gen_helper::{establish_client, scrape_page_text};
+use get_details::process_summaries;
 use crate::AppError;
 use sqlx::{Pool, Postgres};
 
+
 pub async fn scrape_website_data(base_url: &String, pool: &Pool<Postgres>) -> Result<DownloadResult, AppError> {
 
-    let file_res = get_summary::obtain_summary_data(base_url, pool).await?;
-    
-    get_details::process_summaries(pool).await?;
-    
+    let client = establish_client().await?;
 
-    // get documents
+    let summary_response_text = scrape_page_text(&client, base_url).await?;
     
-    
-    // get papers
-    
+    let summary_data = get_summary::obtain_summary_data(&summary_response_text, pool).await?;
 
-    Ok(file_res)
+    process_summaries(&client, pool).await?;
+
+    Ok(summary_data)
 }

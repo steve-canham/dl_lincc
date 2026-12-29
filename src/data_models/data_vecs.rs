@@ -373,9 +373,105 @@ impl StudyIESStatements{
     }
 }
 
+
+pub struct StudyRelatedStudies {
+    pub sd_sids: Vec<String>,
+    pub related_studies: Vec<String>,
+}
+
+impl StudyRelatedStudies{
+
+    pub fn new(vsize: usize) -> Self {
+        StudyRelatedStudies { 
+            sd_sids: Vec::with_capacity(vsize),
+            related_studies: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudyRelatedStudy) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.related_studies.push(r.related_study.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.related_studies.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_related_studies(sd_sid, related_study) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.related_studies)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+
+
+pub struct StudyFeatures {
+    pub sd_sids: Vec<String>,
+    pub type_ids: Vec<i32>,
+    pub type_names: Vec<String>,
+    pub category_ids:  Vec<i32>,
+    pub categories: Vec<String>,
+}
+
+impl StudyFeatures{
+
+    pub fn new(vsize: usize) -> Self {
+        StudyFeatures { 
+            sd_sids: Vec::with_capacity(vsize),
+            type_ids: Vec::with_capacity(vsize),
+            type_names: Vec::with_capacity(vsize),
+            category_ids: Vec::with_capacity(vsize),
+            categories: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudyFeature) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.type_ids.push(r.type_id);
+        self.type_names.push(r.type_name.clone());
+        self.category_ids.push(r.category_id);
+        self.categories.push(r.category.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.type_ids.shrink_to_fit();
+        self.type_names.shrink_to_fit();
+        self.category_ids.shrink_to_fit();
+        self.categories.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_features(sd_sid, type_id, type_name, 
+                        category_id, category) 
+                        SELECT * FROM UNNEST($1::text[], $2::int[], $3::text[], 
+                        $4::int[], $5::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.type_ids)
+        .bind(&self.type_names)
+        .bind(&self.category_ids)
+        .bind(&self.categories)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+
+
 pub struct StudyDates {
     pub sd_sids: Vec<String>,
     pub orig_strings: Vec<Option<String>>,
+    pub start_dates: Vec<Option<String>>,
+    pub end_dates: Vec<Option<String>>,
     pub start_years: Vec<Option<i32>>,
     pub start_months: Vec<Option<i32>>,
     pub start_days: Vec<Option<i32>>,
@@ -390,6 +486,8 @@ impl StudyDates{
         StudyDates { 
             sd_sids: Vec::with_capacity(vsize),
             orig_strings: Vec::with_capacity(vsize),
+            start_dates: Vec::with_capacity(vsize),
+            end_dates: Vec::with_capacity(vsize),
             start_years: Vec::with_capacity(vsize),
             start_months: Vec::with_capacity(vsize),
             start_days: Vec::with_capacity(vsize),
@@ -402,6 +500,8 @@ impl StudyDates{
     pub fn add(&mut self, r: &StudyDate) {
         self.sd_sids.push(r.sd_sid.clone());
         self.orig_strings.push(r.orig_string.clone());
+        self.start_dates.push(r.start_date.clone());
+        self.end_dates.push(r.end_date.clone());
         self.start_years.push(r.start_year);
         self.start_months.push(r.start_month);
         self.start_days.push(r.start_day);
@@ -413,6 +513,8 @@ impl StudyDates{
     pub fn shrink_to_fit(&mut self) -> () {
         self.sd_sids.shrink_to_fit();
         self.orig_strings.shrink_to_fit();
+        self.start_dates.shrink_to_fit();
+        self.end_dates.shrink_to_fit();
         self.start_years.shrink_to_fit();
         self.start_months.shrink_to_fit();
         self.start_days.shrink_to_fit();
@@ -423,13 +525,16 @@ impl StudyDates{
   
     pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
 
-        let sql = r#"INSERT INTO sd.study_dates(sd_sid, orig_string, start_year, start_month, start_day,
+        let sql = r#"INSERT INTO sd.study_dates(sd_sid, orig_string, start_date, end_date, 
+                        start_year, start_month, start_day,
                         end_year, end_month, end_day) 
-                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::int[],
-                        $4::int[], $5::int[], $6::int[], $7::int[], $8::int[])"#;
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
+                        $5::int[], $6::int[], $7::int[], $8::int[], $9::int[], $10::int[])"#;
         sqlx::query(sql)
         .bind(&self.sd_sids)
         .bind(&self.orig_strings)
+        .bind(&self.start_dates)
+        .bind(&self.end_dates)
         .bind(&self.start_years)
         .bind(&self.start_months)
         .bind(&self.start_days)
