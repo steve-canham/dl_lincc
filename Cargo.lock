@@ -493,6 +493,7 @@ dependencies = [
  "directories",
  "log",
  "log4rs",
+ "rand 0.10.5",
  "regex",
  "reqwest",
  "scraper",

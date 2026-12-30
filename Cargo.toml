@@ -27,4 +27,5 @@ regex = "1.13.2"
 reqwest = { version = "0.13.5", features = ["blocking", "json"] }
 scraper = "0.29.0"
 directories = "6.0.0"
+rand = "0.10.5"
 

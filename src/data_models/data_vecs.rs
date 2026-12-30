@@ -1,6 +1,11 @@
 use crate::data_models::db_models::*;
 use sqlx::{Pool, Postgres, postgres::PgQueryResult};
 use crate::AppError;
+use chrono::NaiveDate;
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudySumms
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudySumms {
     pub acronyms: Vec<String>,
@@ -196,6 +201,9 @@ impl StudySumms{
     }
 }
 
+//////////////////////////////////////////////////////////////////////////////////////
+//  Studies
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct Studies {
     pub sd_sids: Vec<String>,
@@ -256,6 +264,9 @@ impl Studies{
     }
 }
 
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyIdentifiers
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyIdentifiers {
     pub sd_sids: Vec<String>,
@@ -298,6 +309,9 @@ impl StudyIdentifiers{
     }
 }
 
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyConditions
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyConditions {
     pub sd_sids: Vec<String>,
@@ -335,7 +349,9 @@ impl StudyConditions{
     }
 }
 
-
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyIESStatements
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyIESStatements {
     pub sd_sids: Vec<String>,
@@ -373,6 +389,9 @@ impl StudyIESStatements{
     }
 }
 
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyRelatedStudies
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyRelatedStudies {
     pub sd_sids: Vec<String>,
@@ -410,7 +429,9 @@ impl StudyRelatedStudies{
     }
 }
 
-
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyFeatures
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyFeatures {
     pub sd_sids: Vec<String>,
@@ -465,7 +486,9 @@ impl StudyFeatures{
     }
 }
 
-
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyDates
+////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudyDates {
     pub sd_sids: Vec<String>,
@@ -541,6 +564,437 @@ impl StudyDates{
         .bind(&self.end_years)
         .bind(&self.end_months)
         .bind(&self.end_days)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyObjects
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct StudyObjects {
+    pub sd_sids: Vec<String>,
+    pub object_ids: Vec<String>,
+    pub object_id_types: Vec<String>,
+    pub object_types: Vec<String>,
+    pub display_names: Vec<String>,
+    pub notess: Vec<Option<String>>,
+    pub date_createds: Vec<Option<NaiveDate>>,   
+    pub date_publisheds: Vec<Option<NaiveDate>>,    
+    pub date_updateds:Vec<Option<NaiveDate>>,
+    pub publication_years: Vec<Option<i32>>,
+    pub access_urls: Vec<Option<String>>,
+    pub access_types: Vec<Option<String>>,  
+    pub url_target_types: Vec<Option<String>>,   
+}
+
+impl StudyObjects{
+
+    pub fn new(vsize: usize) -> Self {
+        StudyObjects { 
+            sd_sids: Vec::with_capacity(vsize),
+            object_ids: Vec::with_capacity(vsize),
+            object_id_types: Vec::with_capacity(vsize),
+            object_types: Vec::with_capacity(vsize),
+            display_names: Vec::with_capacity(vsize),
+            notess: Vec::with_capacity(vsize),
+            date_createds: Vec::with_capacity(vsize),
+            date_publisheds: Vec::with_capacity(vsize),
+            date_updateds: Vec::with_capacity(vsize),
+            publication_years: Vec::with_capacity(vsize),
+            access_urls: Vec::with_capacity(vsize),
+            access_types: Vec::with_capacity(vsize),
+            url_target_types: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudyObject) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.object_ids.push(r.object_id.clone());
+        self.object_id_types.push(r.object_id_type.clone());
+        self.object_types.push(r.object_type.clone());
+        self.display_names.push(r.display_name.clone());
+        self.notess.push(r.notes.clone());
+        self.date_createds.push(r.date_created);
+        self.date_publisheds.push(r.date_published);
+        self.date_updateds.push(r.date_updated);
+        self.publication_years.push(r.publication_year);
+        self.access_urls.push(r.access_url.clone());
+        self.access_types.push(r.access_type.clone());
+        self.url_target_types.push(r.url_target_type.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.object_ids.shrink_to_fit();
+        self.object_id_types.shrink_to_fit();
+        self.object_types.shrink_to_fit();
+        self.display_names.shrink_to_fit();
+        self.notess.shrink_to_fit();
+        self.date_createds.shrink_to_fit();
+        self.date_publisheds.shrink_to_fit();
+        self.date_updateds.shrink_to_fit();
+        self.publication_years.shrink_to_fit();
+        self.access_urls.shrink_to_fit();
+        self.access_types.shrink_to_fit();
+        self.url_target_types.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_objects(sd_sid, object_id, object_id_type, object_type, 
+                        display_name, notes, date_created, date_published, date_updated, 
+                        publication_year, access_url, access_type, url_target_type) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
+                        $5::text[], $6::text[], $7::date[], $8::date[], $9::date[], $10::int[],
+                        $11::text[], $12::text[], $13::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.object_ids)
+        .bind(&self.object_id_types)
+        .bind(&self.object_types)
+        .bind(&self.display_names)
+        .bind(&self.notess)
+        .bind(&self.date_createds)
+        .bind(&self.date_publisheds)
+        .bind(&self.date_updateds)
+        .bind(&self.publication_years)
+        .bind(&self.access_urls)
+        .bind(&self.access_types)
+        .bind(&self.url_target_types)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  Publications
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct Publications {
+    pub pub_ids: Vec<String>,
+    pub pub_id_types: Vec<String>,
+    pub pub_types: Vec<String>,
+    pub display_names: Vec<String>,
+    pub citations: Vec<Option<String>>,
+    pub notess: Vec<Option<String>>,
+    pub date_createds: Vec<Option<NaiveDate>>,   
+    pub date_publisheds: Vec<Option<NaiveDate>>, 
+    pub date_updateds: Vec<Option<NaiveDate>>, 
+    pub publication_years: Vec<Option<i32>>,
+}
+
+impl Publications{
+
+    pub fn new(vsize: usize) -> Self {
+        Publications { 
+            pub_ids: Vec::with_capacity(vsize),
+            pub_id_types: Vec::with_capacity(vsize),
+            pub_types: Vec::with_capacity(vsize),
+            display_names: Vec::with_capacity(vsize),
+            citations: Vec::with_capacity(vsize),
+            notess: Vec::with_capacity(vsize),
+            date_createds: Vec::with_capacity(vsize),
+            date_publisheds: Vec::with_capacity(vsize),
+            date_updateds: Vec::with_capacity(vsize),
+            publication_years: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &Publication) {
+        self.pub_ids.push(r.pub_id.clone());
+        self.pub_id_types.push(r.pub_id_type.clone());
+        self.pub_types.push(r.pub_type.clone());
+        self.display_names.push(r.pub_type.clone());
+        self.citations.push(r.citation.clone());
+        self.notess.push(r.notes.clone());
+        self.date_createds.push(r.date_created);
+        self.date_publisheds.push(r.date_published);
+        self.date_updateds.push(r.date_updated);
+        self.publication_years.push(r.publication_year);
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.pub_ids.shrink_to_fit();
+        self.pub_id_types.shrink_to_fit();
+        self.pub_types.shrink_to_fit();
+        self.display_names.shrink_to_fit();
+        self.citations.shrink_to_fit();
+        self.notess.shrink_to_fit();
+        self.date_createds.shrink_to_fit();
+        self.date_publisheds.shrink_to_fit();
+        self.date_updateds.shrink_to_fit();
+        self.publication_years.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.publications(pub_id, pub_id_type, pub_type, display_name, 
+                        citation, notes, date_created, date_published, date_updated, publication_year) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
+                        $5::text[], $6::text[], $7::date[], $8::date[], $9::date[], $10::int[])"#;
+        sqlx::query(sql)
+        .bind(&self.pub_ids)
+        .bind(&self.pub_id_types)
+        .bind(&self.pub_types)
+        .bind(&self.display_names)
+        .bind(&self.citations)
+        .bind(&self.notess)
+        .bind(&self.date_createds)
+        .bind(&self.date_publisheds)
+        .bind(&self.date_updateds)
+        .bind(&self.publication_years)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  PubInstances
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct PubInstances {
+    pub inst_ids: Vec<String>,
+    pub inst_id_types: Vec<String>,
+    pub inst_types: Vec<String>,
+    pub pub_ids: Vec<String>,
+    pub lang_codes: Vec<String>,
+    pub notess: Vec<Option<String>>,
+    pub access_urls: Vec<Option<String>>,  
+    pub access_types: Vec<Option<String>>, 
+    pub url_target_types: Vec<Option<String>>,   
+}
+
+impl PubInstances{
+
+    pub fn new(vsize: usize) -> Self {
+        PubInstances { 
+            inst_ids: Vec::with_capacity(vsize),
+            inst_id_types: Vec::with_capacity(vsize),
+            inst_types: Vec::with_capacity(vsize),
+            pub_ids: Vec::with_capacity(vsize),
+            lang_codes: Vec::with_capacity(vsize),
+            notess: Vec::with_capacity(vsize),
+            access_urls: Vec::with_capacity(vsize),
+            access_types: Vec::with_capacity(vsize),
+            url_target_types: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &PubInstance) {
+        self.inst_ids.push(r.inst_id.clone());
+        self.inst_id_types.push(r.inst_id_type.clone());
+        self.inst_types.push(r.inst_type.clone());
+        self.pub_ids.push(r.pub_id.clone());
+        self.lang_codes.push(r.lang_code.clone());
+        self.notess.push(r.notes.clone());
+        self.access_urls.push(r.access_url.clone());
+        self.access_types.push(r.access_type.clone());
+        self.url_target_types.push(r.url_target_type.clone());
+    }
+
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.inst_ids.shrink_to_fit();
+        self.inst_id_types.shrink_to_fit();
+        self.inst_types.shrink_to_fit();
+        self.pub_ids.shrink_to_fit();
+        self.lang_codes.shrink_to_fit();
+        self.notess.shrink_to_fit();
+        self.access_urls.shrink_to_fit();
+        self.access_types.shrink_to_fit();
+        self.url_target_types.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.publication_instances(inst_id, inst_id_type, inst_type, pub_id, 
+                        lang_code, notes, access_url,access_type, url_target_type) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
+                        $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.inst_ids)
+        .bind(&self.inst_id_types)
+        .bind(&self.inst_types)
+        .bind(&self.pub_ids)
+        .bind(&self.lang_codes)
+        .bind(&self.notess)
+        .bind(&self.access_urls)
+        .bind(&self.access_types)
+        .bind(&self.url_target_types)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  Samples
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct Samples {
+    pub samp_ids: Vec<String>,
+    pub samp_id_types: Vec<String>,
+    pub display_names: Vec<String>,
+    pub materials: Vec<Option<String>>,
+    pub location_orgs: Vec<Option<String>>,
+    pub details_urls: Vec<Option<String>>, 
+    pub notess: Vec<Option<String>>,
+    pub date_createds: Vec<Option<NaiveDate>>, 
+    pub date_publisheds: Vec<Option<NaiveDate>>, 
+    pub date_updateds:Vec<Option<NaiveDate>>, 
+    pub publication_years: Vec<Option<i32>>,
+}
+
+
+impl Samples{
+    pub fn new(vsize: usize) -> Self {
+        Samples { 
+            samp_ids: Vec::with_capacity(vsize),
+            samp_id_types: Vec::with_capacity(vsize),
+            display_names: Vec::with_capacity(vsize),
+            materials: Vec::with_capacity(vsize),
+            location_orgs: Vec::with_capacity(vsize),
+            details_urls: Vec::with_capacity(vsize),
+            notess: Vec::with_capacity(vsize),
+            date_createds: Vec::with_capacity(vsize),
+            date_publisheds: Vec::with_capacity(vsize),
+            date_updateds: Vec::with_capacity(vsize),
+            publication_years: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &Sample) {
+        self.samp_ids.push(r.samp_id.clone());
+        self.samp_id_types.push(r.samp_id_type.clone());
+        self.display_names.push(r.display_name.clone());
+        self.materials.push(r.material.clone());
+        self.location_orgs.push(r.location_org.clone());
+        self.details_urls.push(r.details_url.clone());
+        self.notess.push(r.notes.clone());
+        self.date_createds.push(r.date_created);
+        self.date_publisheds.push(r.date_published);
+        self.date_updateds.push(r.date_updated);
+        self.publication_years.push(r.publication_year);
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.samp_ids.shrink_to_fit();
+        self.samp_id_types.shrink_to_fit();
+        self.display_names.shrink_to_fit();
+        self.materials.shrink_to_fit();
+        self.location_orgs.shrink_to_fit();
+        self.details_urls.shrink_to_fit();
+        self.notess.shrink_to_fit();
+        self.date_createds.shrink_to_fit();
+        self.date_publisheds.shrink_to_fit();
+        self.date_updateds.shrink_to_fit();
+        self.publication_years.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.samples(samp_id, samp_id_type, display_name, material, 
+                        location_org, details_url, notes,
+                        date_created, date_published, date_updated, publication_year) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
+                        $5::text[], $6::text[], $7::text[], $8::date[], $9::date[], 
+                        $10::date[], $11::int[])"#;
+        sqlx::query(sql)
+        .bind(&self.samp_ids)
+        .bind(&self.samp_id_types)
+        .bind(&self.display_names)
+        .bind(&self.materials)
+        .bind(&self.location_orgs)
+        .bind(&self.details_urls)
+        .bind(&self.notess)
+        .bind(&self.date_createds)
+        .bind(&self.date_publisheds)
+        .bind(&self.date_updateds)
+        .bind(&self.publication_years)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyPubLinks
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct StudyPubLinks {
+    pub sd_sids: Vec<String>,
+    pub pub_ids: Vec<String>,
+}
+
+impl StudyPubLinks{
+
+    pub fn new(vsize: usize) -> Self {
+        StudyPubLinks { 
+            sd_sids: Vec::with_capacity(vsize),
+            pub_ids: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudyPubLink) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.pub_ids.push(r.pub_id.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.pub_ids.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_public_links(sd_sid, pub_id) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.pub_ids)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudySampleLinks
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct StudySampleLinks {
+    pub sd_sids: Vec<String>,
+    pub sample_ids: Vec<String>,
+}
+
+impl StudySampleLinks{
+
+    pub fn new(vsize: usize) -> Self {
+        StudySampleLinks { 
+            sd_sids: Vec::with_capacity(vsize),
+            sample_ids: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudySampleLink) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.sample_ids.push(r.sample_id.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.sample_ids.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_sample_links(sd_sid, sample_id) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.sample_ids)
         .execute(pool)
         .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
     }

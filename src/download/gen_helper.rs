@@ -1,7 +1,6 @@
 use crate::AppError;
 use reqwest::Client;
-
-
+use std::{thread, time::Duration};
 
 pub async fn establish_client() -> Result<Client, AppError> {
 
@@ -19,38 +18,36 @@ pub async fn establish_client() -> Result<Client, AppError> {
 pub async fn scrape_page_text(client: &Client, url: &String) -> Result<String, AppError> {
 
     let response_text = client
-            .get(url)
-            .send()
-            .await
+            .get(url).send().await
             .map_err(|e| AppError::ReqError (e, url.to_string()))?
             
             .error_for_status()
             .map_err(|e| AppError::ReqError (e, url.to_string()))?
             
-            .text()
-            .await
+            .text().await
             .map_err(|e| AppError::ReqError (e, url.to_string()))?;
-
-    
-            // let response = client.get(url).send().await
-   //     .map_err(|e| AppError::ReqError (e, url.to_string()))?;
-  //  let response_text = response.text().await
- //       .map_err(|e| AppError::ReqError (e, url.to_string()))?;
 
     Ok(response_text)
 }
 
 
-pub async fn _scrape_page_text_delayed(req: &Client, url: &String, _delay: i32, _variation: i32) -> Result<String, AppError> {
+pub async fn scrape_page_text_delayed(client: &Client, url: &String, delay: i32, variation: i32) -> Result<String, AppError> {
 
     // insert delay here - actual delay will be +/- up to variation 
     // milliseconds around the set delay figure.
-    
 
-    let response = req.get(url).send().await
-        .map_err(|e| AppError::ReqError (e, url.to_string()))?;
-    let response_text = response.text().await
-        .map_err(|e| AppError::ReqError (e, url.to_string()))?;
+    let var = delay + rand::random_range(-variation..variation);
+    thread::sleep(Duration::from_millis(var as u64));
+    
+    let response_text = client
+            .get(url).send().await
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?
+            
+            .error_for_status()
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?
+            
+            .text().await
+            .map_err(|e| AppError::ReqError (e, url.to_string()))?;
 
     Ok(response_text)
 }

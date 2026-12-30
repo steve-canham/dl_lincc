@@ -56,7 +56,6 @@ create table sd.studies (
   , description              varchar
 );
 
-
 drop table if exists sd.study_dates;
 create table sd.study_dates (
     sd_sid                   varchar     primary key
@@ -71,7 +70,6 @@ create table sd.study_dates (
   , end_day                  int
 );
 
-
 drop table if exists sd.study_features;
 create table sd.study_features (
     sd_sid                   varchar     
@@ -81,7 +79,6 @@ create table sd.study_features (
   , category                 varchar
 );
 create index study_features_id on sd.study_features(sd_sid);
-
 
 drop table if exists sd.study_identifiers;
 create table sd.study_identifiers (
@@ -116,52 +113,105 @@ create table sd.study_related_studies (
 create index study_rel_studies_id on sd.study_related_studies(sd_sid);
 
 
-drop table if exists sd.funding_sources;
-create table sd.funding_sources (
-    sd_sid                   varchar
-  , type                     varchar
-  , name                     varchar
-  , country                  varchar
+
+DROP TABLE IF EXISTS sd.study_objects;
+CREATE TABLE sd.study_objects(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, sd_sid                 VARCHAR         NULL
+, object_id              VARCHAR         NULL
+, object_id_type         VARCHAR         NULL
+, object_type            VARCHAR         NULL
+, display_name           VARCHAR         NULL
+, notes                  VARCHAR         NULL
+, date_created           Date            NULL
+, date_published         Date            NULL
+, date_updated	         Date            NULL
+, publication_year       INT             NULL
+, access_url             VARCHAR         NULL
+, access_type            VARCHAR         NULL
+, url_target_type        VARCHAR         NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
+, coded_on               TIMESTAMPTZ     NULL    
+);    
+CREATE INDEX study_objects_sid ON sd.study_objects(sd_sid);
+
+
+DROP TABLE IF EXISTS sd.publications;
+CREATE TABLE sd.publications(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, pub_id                 VARCHAR         NULL
+, pub_id_type            VARCHAR         NULL
+, pub_type               VARCHAR         NULL
+, display_name           VARCHAR         NULL
+, citation               VARCHAR         NULL
+, notes                  VARCHAR         NULL
+, date_created           Date            NULL
+, date_published         Date            NULL
+, date_updated	         Date            NULL
+, publication_year       INT             NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
 );
-create index funding_sources_id on sd.funding_sources(sd_sid);
+CREATE INDEX publications_id ON sd.publications(pub_id);
+ 
 
-drop table if exists sd.supporting_documents;
-create table sd.supporting_documents (
-    sd_sid                   varchar
-  , type                     varchar
-  , citation                 varchar
-  , link                     varchar
-  , email                    varchar
-  , details                  varchar
-  , attachment               varchar
+DROP TABLE IF EXISTS sd.publication_instances;
+CREATE TABLE sd.publication_instances(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, inst_id                VARCHAR         NULL
+, inst_id_type           VARCHAR         NULL
+, inst_type              VARCHAR         NULL
+, pub_id                 VARCHAR         NULL
+, lang_code              VARCHAR         NULL
+, notes                  VARCHAR         NULL
+, access_url             VARCHAR         NULL
+, access_type            VARCHAR         NULL
+, url_target_type        VARCHAR         NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
 );
-create index supporting_documents_id on sd.supporting_documents(sd_sid);
+CREATE INDEX pub_instances_pub_id ON sd.publication_instances(pub_id);
 
 
-drop table if exists sd.study_results;
-create table sd.study_results (
-    sd_sid                   varchar
-  , type                     varchar
-  , is_peer_reviewed         varchar
-  , doi      	             varchar
-  , citations_or_details     varchar
-  , attachment               varchar
+DROP TABLE IF EXISTS sd.study_public_links;
+CREATE TABLE sd.study_public_links(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, sd_sid                 VARCHAR         NULL
+, pub_id                 VARCHAR         NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
 );
-create index study_results_id on sd.study_results(sd_sid);
+CREATE INDEX study_pub_links_sid ON sd.study_public_links(sd_sid);
+CREATE INDEX study_pub_links_pubid ON sd.study_public_links(pub_id);
 
 
-drop table if exists sd.external_publications;
-create table sd.external_publications (
-    sd_sid                   varchar
-  , source                   varchar
-  , doi                      varchar
-  , title                    varchar
-  , year_of_publication      varchar
+DROP TABLE IF EXISTS sd.samples;
+CREATE TABLE sd.samples(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, samp_id                VARCHAR         NULL
+, samp_id_type           VARCHAR         NULL
+, display_name           VARCHAR         NULL
+, material               VARCHAR         NULL
+, location_org           VARCHAR         NULL
+, details_url            VARCHAR         NULL
+, notes                  VARCHAR         NULL
+, date_created           Date            NULL
+, date_published         Date            NULL
+, date_updated	         Date            NULL
+, publication_year       INT             NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
 );
-create index external_publications_id on sd.external_publications(sd_sid);
+CREATE INDEX samples_id ON sd.samples(samp_id);
 
 
-SET client_min_messages TO NOTICE; 
-"#
+DROP TABLE IF EXISTS sd.study_sample_links;
+CREATE TABLE sd.study_sample_links(
+  id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+, sd_sid                 VARCHAR         NULL
+, sample_id              VARCHAR         NULL
+, added_on               TIMESTAMPTZ     NOT NULL default now()
+);
+CREATE INDEX study_sample_links_sid ON sd.study_sample_links(sd_sid);
+CREATE INDEX study_sample_links_pubid ON sd.study_sample_links(sample_id);
+
+SET client_min_messages TO NOTICE; "#
 
 }
+

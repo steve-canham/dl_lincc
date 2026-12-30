@@ -1,4 +1,4 @@
-
+use chrono::NaiveDate;
 
 #[derive(sqlx::FromRow)]
 pub struct StudySumm {
@@ -90,16 +90,72 @@ pub struct StudyDate {
 }
 
 
-pub struct StudyDoc {
+pub struct StudyObject {
     pub sd_sid: String,
-    pub type_id: Option<String>,
-    pub link: Option<String>,
-    pub doc_type: Option<String>,
-    pub details: Option<String>,
-    
+    pub object_id: String,
+    pub object_id_type: String,
+    pub object_type: String,
+    pub display_name: String,
+    pub notes: Option<String>,
+    pub date_created: Option<NaiveDate>,   
+    pub date_published: Option<NaiveDate>,   
+    pub date_updated:Option<NaiveDate>,   
+    pub publication_year: Option<i32>, 
+    pub access_url: Option<String>,   
+    pub access_type: Option<String>,   
+    pub url_target_type: Option<String>,   
 }
 
 
+pub struct Publication {
+    pub pub_id: String,
+    pub pub_id_type: String,
+    pub pub_type: String,
+    pub display_name: String,
+    pub citation: Option<String>,
+    pub notes: Option<String>,
+    pub date_created: Option<NaiveDate>,   
+    pub date_published: Option<NaiveDate>,   
+    pub date_updated:Option<NaiveDate>,   
+    pub publication_year: Option<i32>, 
+}
 
 
+pub struct PubInstance {
+    pub inst_id: String,
+    pub inst_id_type: String,
+    pub inst_type: String,
+    pub pub_id: String,
+    pub lang_code: String,
+    pub notes: Option<String>, 
+    pub access_url: Option<String>,   
+    pub access_type: Option<String>,   
+    pub url_target_type: Option<String>,   
+}
+
+
+pub struct Sample {
+    pub samp_id: String,
+    pub samp_id_type: String,
+    pub display_name: String,
+    pub material: Option<String>,
+    pub location_org: Option<String>,
+    pub details_url: Option<String>,
+    pub notes: Option<String>, 
+    pub date_created: Option<NaiveDate>,   
+    pub date_published: Option<NaiveDate>,   
+    pub date_updated:Option<NaiveDate>,   
+    pub publication_year: Option<i32>, 
+}
+
+
+pub struct StudyPubLink {
+    pub sd_sid: String,
+    pub pub_id: String,
+}
+
+pub struct StudySampleLink {
+    pub sd_sid: String,
+    pub sample_id: String,
+}
 

@@ -1,11 +1,13 @@
 use crate::data_models::db_models::*;
 use crate::data_models::data_vecs::*;
-// use super::gen_helper::scrape_page_text;
+use super::gen_helper::scrape_page_text_delayed;
+use scraper::{Html, Selector, ElementRef};
 use crate::AppError;
 use sqlx::{Pool, Postgres};
 use std::sync::LazyLock;
 use regex::Regex;
 use reqwest::Client;
+use log::info;
 
 // regex expressions
 
@@ -20,12 +22,35 @@ static RE_MSY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>Jan|Feb|Mar
 static RE_MWDY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>January|February|March|April|May|June|July|August|September|October|November|December) (?<d>[0-9]{1,2}), (?<y>(19|20)[0-9]{2})$").unwrap());
 
 
-// page selectors
+// Stud page selectors
+
+struct StudyPageSelectors {
+    study_box: Selector,
+    box_row: Selector,
+    dd_entry: Selector,
+    pp_entry: Selector,
+    entry_hdr: Selector,
+    pp_span: Selector,
+    pp_link: Selector,
+}
+static SEL: LazyLock<StudyPageSelectors> = LazyLock::new(|| {
+    let s = |css: &str| Selector::parse(css).expect("valid selector");
+    StudyPageSelectors {
+        study_box: s("div.study-box"),
+        box_row: s("div.row"),
+        dd_entry: s("div.col-lg-4 > p"),
+        pp_entry: s("div.col-md-12 > p"),
+        entry_hdr: s("b"),
+        pp_span:s("span.text-break"),
+        pp_link:s("a"),
+    }
+});
 
 
+pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result<(), AppError> {
 
-pub async fn process_summaries(_client: &Client, pool: &Pool<Postgres>) -> Result<(), AppError> {
-
+    let  mut n = 0;
+    
     let sql = "select * from sd.study_summaries";
     let summs:Vec<StudySumm> = sqlx::query_as(sql).fetch_all(pool).await
         .map_err(|e| AppError::SqlxError(e, sql.to_string()))?;
@@ -58,7 +83,7 @@ pub async fn process_summaries(_client: &Client, pool: &Pool<Postgres>) -> Resul
             }
         }
         
-        let _page_url = s.biolincc_url.clone();
+        let page_url = s.biolincc_url.clone();
         let study_type = s.study_type.clone().unwrap_or_default();
         
         let st = Study {sd_sid:sd_sid.clone(), name: s.name, biolincc_url: s.biolincc_url,
@@ -295,13 +320,64 @@ pub async fn process_summaries(_client: &Client, pool: &Pool<Postgres>) -> Resul
             
         // scrape study specific page for information on additional documents
 
-        //let page_text = scrape_page_text(client, &page_url).await?;
+        let page_text = scrape_page_text_delayed(client, &page_url, 750, 150).await?;
+        let study_document = Html::parse_document(&page_text);
 
-        // get data datasets last updated
+        // First examine details box at top of page
+
+        let top_box = study_document.select(&SEL.study_box).next().unwrap();
+        let box_rows: Vec<ElementRef> = top_box.select(&SEL.box_row).collect();
         
-        // get primary publication pubmed Ids
+        if box_rows.len() >= 5 {              // should always be
+
+            info!("");
+            info!("{}", sd_sid.clone());      // for now
+            
+            if s.has_data == Some(true) {
+                let data_date_row = box_rows[2];
+                let entries: Vec<ElementRef> = data_date_row.select(&SEL.dd_entry).collect();
+                if entries.len() == 2 {
+                    let hdrs: Vec<ElementRef> = entries[1].select(&SEL.entry_hdr).collect();
+                    if hdrs[0].inner_html() == "Dataset(s) Last Updated" {
+                        let inner_text = entries[1].text().collect::<Vec<_>>().join(" ");
+                        let date_last_edit = inner_text.replace("Dataset(s) Last Updated", "").trim().to_string();
+                        info!("DS last edited: {}", date_last_edit);
+                    }
+                }
+            }
+
+            let pri_pub_row = match s.website {    // website entry inserts additional line
+                Some(_) => box_rows[5],
+                None => box_rows[4],
+            };
+            let entries: Vec<ElementRef> = pri_pub_row.select(&SEL.pp_entry).collect();
+            if entries.len() == 1 {
+                let hdrs: Vec<ElementRef> = entries[0].select(&SEL.entry_hdr).collect();
+                if hdrs[0].inner_html() == "Primary Publication URLs" {
+                    let span: Vec<ElementRef> = entries[0].select(&SEL.pp_span).collect();
+                    if span[0].inner_html().trim() == "N/A" {
+                        info!("No primary publication data");
+                    }
+                    else {
+                        // process out the <a> elements
+                        let links: Vec<ElementRef> = entries[0].select(&SEL.pp_link).collect(); 
+                        for pp_link in links {
+                            let href = pp_link.value().attr("href").unwrap_or_default();
+                            info!("PP link: {href}");
+                            let content = pp_link.inner_html().trim().to_string();
+                            info!("PP content: {content}");
+                        }
+                    }
+                }
+                else {
+                    info!("*** Can't find primary publication data!!!");
+                }
+            }
+
+        }
+
         
-        // get url of publi8cations page, construct for use
+        // get url of publications page, construct for use
         
         // Find and store list of study documents
         
@@ -312,6 +388,9 @@ pub async fn process_summaries(_client: &Client, pool: &Pool<Postgres>) -> Resul
         
         let _url = "dummy".to_string();
         //process_public_details(&url).await?;
+
+        n += 1;
+        if n > 10 {break;}
  
     }
 
@@ -330,7 +409,7 @@ pub async fn process_summaries(_client: &Client, pool: &Pool<Postgres>) -> Resul
     dates.store_data(pool).await?;
     feats.store_data(pool).await?;
     rels.store_data(pool).await?;
-
+    
     Ok(())
 }
 

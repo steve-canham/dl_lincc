@@ -281,94 +281,103 @@ fn get_ad_sql() -> &'static str {
     CREATE INDEX study_ipd_available_sid ON ad.study_ipd_available(sd_sid);
     
     
-    DROP TABLE IF EXISTS ad.data_objects;
-    CREATE TABLE ad.data_objects(
+    DROP TABLE IF EXISTS ad.study_objects;
+    CREATE TABLE ad.study_objects(
       id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-    , sd_oid                 VARCHAR         NOT NULL
     , sd_sid                 VARCHAR         NULL
-    , title                  VARCHAR         NULL
-    , version                VARCHAR         NULL
-    , display_title          VARCHAR         NULL
-    , doi                    VARCHAR         NULL 
-    , publication_year       INT             NULL
-    , object_class_id        INT             NULL
+    , object_id              VARCHAR         NULL
+    , object_id_type_id      INT             NULL
     , object_type_id         INT             NULL
-    , managing_org           VARCHAR         NULL
-    , lang_code              VARCHAR         NULL
+    , display_name           VARCHAR         NULL
+    , notes                  VARCHAR         NULL
+    , date_created           Date            NULL
+    , date_published         Date            NULL
+    , date_updated	         Date            NULL
+    , publication_year       INT             NULL
+    , access_url             VARCHAR         NULL
     , access_type_id         INT             NULL
-    , access_details         VARCHAR         NULL
-    , access_details_url     VARCHAR         NULL
-    , eosc_category          INT             NULL
-    , datetime_of_data_fetch TIMESTAMPTZ     NULL
+    , url_target_type_id     INT             NULL
     , added_on               TIMESTAMPTZ     NOT NULL default now()
     , coded_on               TIMESTAMPTZ     NULL    
     );    
-    CREATE INDEX data_objects_oid ON ad.data_objects(sd_oid);
-    CREATE INDEX data_objects_sid ON ad.data_objects(sd_sid);
-    
-    
-    DROP TABLE IF EXISTS ad.object_datasets;
-    CREATE TABLE ad.object_datasets(
+    CREATE INDEX study_objects_sid ON ad.study_objects(sd_sid);
+
+
+    DROP TABLE IF EXISTS ad.publications;
+    CREATE TABLE ad.publications(
       id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-    , sd_oid                 VARCHAR         NULL
-    , record_keys_type_id    INT             NULL 
-    , record_keys_details    VARCHAR         NULL    
-    , deident_type_id        INT             NULL  
-    , deident_details        VARCHAR         NULL    
-    , consent_type_id        INT             NULL  
-    , consent_details        VARCHAR         NULL 
+    , pub_id                 VARCHAR         NULL
+    , pub_id_type_id         INT             NULL
+    , pub_type_id            INT             NULL
+    , display_name           VARCHAR         NULL
+    , citation               VARCHAR         NULL
+    , notes                  VARCHAR         NULL
+    , date_created           Date            NULL
+    , date_published         Date            NULL
+    , date_updated	         Date            NULL
+    , publication_year       INT             NULL
     , added_on               TIMESTAMPTZ     NOT NULL default now()
     );
-    CREATE INDEX object_datasets_oid ON ad.object_datasets(sd_oid);
+    CREATE INDEX publications_id ON ad.publications(pub_id);
+     
     
-    
-    DROP TABLE IF EXISTS ad.object_dates;
-    CREATE TABLE ad.object_dates(
+    DROP TABLE IF EXISTS ad.publication_instances;
+    CREATE TABLE ad.publication_instances(
       id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-    , sd_oid                 VARCHAR         NULL
-    , date_type_id           INT             NULL
-    , date_is_range          BOOLEAN         NULL default false
-    , date_as_string         VARCHAR         NULL
-    , start_year             INT             NULL
-    , start_month            INT             NULL
-    , start_day              INT             NULL
-    , end_year               INT             NULL
-    , end_month              INT             NULL
-    , end_day                INT             NULL
-    , details                VARCHAR         NULL
+    , inst_id                VARCHAR         NULL
+    , inst_id_type_id        INT             NULL
+    , inst_type_id           INT             NULL
+    , pub_id                 VARCHAR         NULL
+    , lang_code              VARCHAR         NULL
+    , notes                  VARCHAR         NULL
+    , access_url             VARCHAR         NULL
+    , access_type_id         INT             NULL
+    , url_target_type_id     INT             NULL
     , added_on               TIMESTAMPTZ     NOT NULL default now()
     );
-    CREATE INDEX object_dates_oid ON ad.object_dates(sd_oid);
+    CREATE INDEX pub_instances_pub_id ON ad.publication_instances(pub_id);
     
-    
-    DROP TABLE IF EXISTS ad.object_instances;
-    CREATE TABLE ad.object_instances(
+
+    DROP TABLE IF EXISTS ad.study_public_links;
+    CREATE TABLE ad.study_public_links(
       id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-    , sd_oid                 VARCHAR         NULL
-    , system                 VARCHAR         NULL
-    , url                    VARCHAR         NULL
-    , url_accessible         BOOLEAN         NULL
-    , resource_type_id       INT             NULL
-    , resource_size          VARCHAR         NULL
-    , resource_size_units    VARCHAR         NULL
-    , resource_comments      VARCHAR         NULL
-    , added_on               TIMESTAMPTZ     NOT NULL default now()
-    , coded_on               TIMESTAMPTZ     NULL    
-    );
-    CREATE INDEX object_instances_oid ON ad.object_instances(sd_oid);
-    
-    
-    DROP TABLE IF EXISTS ad.object_titles;
-    CREATE TABLE ad.object_titles(
-      id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-    , sd_oid                 VARCHAR         NULL
-    , title_type_id          INT             NULL
-    , title_text             VARCHAR         NULL
-    , is_default             BOOLEAN         NULL
-    , comments               VARCHAR         NULL
+    , sd_sid                 VARCHAR         NULL
+    , pub_id                 VARCHAR         NULL
     , added_on               TIMESTAMPTZ     NOT NULL default now()
     );
-    CREATE INDEX object_titles_oid ON ad.object_titles(sd_oid);
+    CREATE INDEX study_public_links_sid ON ad.study_public_links(sd_sid);
+    CREATE INDEX study_public_links_pubid ON ad.study_public_links(public_id);
+    
+    
+    DROP TABLE IF EXISTS ad.samples;
+    CREATE TABLE ad.samples(
+      id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    , samp_id                VARCHAR         NULL
+    , samp_id_type_id        INT             NULL
+    , display_name           VARCHAR         NULL
+    , material               VARCHAR         NULL
+    , location_org           VARCHAR         NULL
+    , location_org_id        INT             NULL
+    , details_url            VARCHAR         NULL
+    , notes                  VARCHAR         NULL
+    , date_created           Date            NULL
+    , date_published         Date            NULL
+    , date_updated	         Date            NULL
+    , publication_year       INT             NULL
+    , added_on               TIMESTAMPTZ     NOT NULL default now()
+    );
+    CREATE INDEX samples_id ON ad.samples(samp_id);
+
+
+    DROP TABLE IF EXISTS ad.study_sample_links;
+    CREATE TABLE ad.study_sample_links(
+      id                     INT             GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    , sd_sid                 VARCHAR         NULL
+    , sample_id              VARCHAR         NULL
+    , added_on               TIMESTAMPTZ     NOT NULL default now()
+    );
+    CREATE INDEX study_sample_links_sid ON ad.study_sample_links(sd_sid);
+    CREATE INDEX study_sample_links_pubid ON ad.study_sample_links(sample_id);
     
     SET client_min_messages TO NOTICE; "#
 
