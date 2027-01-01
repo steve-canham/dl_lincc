@@ -17,7 +17,8 @@ create schema if not exists sd;
 
 drop table if exists sd.study_summaries;
 create table sd.study_summaries (
-    acronym                  varchar    primary key
+    sd_sid                   varchar    primary key
+  , acronym                  varchar
   , name                     varchar
   , accession_number         varchar
   , biolincc_url             varchar
@@ -33,10 +34,12 @@ create table sd.study_summaries (
   , website                  varchar
   , related                  varchar
   , has_data                 boolean
+  , data_open                varchar
   , irb_app_reqd             boolean
   , data_comm_rest           boolean
   , data_area_rest           boolean
   , has_specimens            boolean
+  , spec_open                varchar
   , material                 varchar
   , spec_comm_rest           boolean
   , spec_gen_allowed         varchar
@@ -69,6 +72,22 @@ create table sd.study_dates (
   , end_month                int
   , end_day                  int
 );
+
+
+drop table if exists sd.study_titles;
+create table sd.study_titles(
+  id                     INT             PRIMARY KEY GENERATED ALWAYS AS IDENTITY (start with 10000001 increment by 1)
+, sd_sid                 VARCHAR         NOT NULL
+, title_text             VARCHAR         NOT NULL
+, lang_code              VARCHAR         NOT NULL default 'en'
+, is_public              BOOL            NULL
+, is_scientific          BOOL            NULL
+, is_acronym             BOOL            NULL
+, is_display             BOOL            NULL
+, comment                VARCHAR         NULL
+);
+create index study_titles_sid ON sd.study_titles(sd_sid);
+
 
 drop table if exists sd.study_features;
 create table sd.study_features (
@@ -123,9 +142,9 @@ CREATE TABLE sd.study_objects(
 , object_type            VARCHAR         NULL
 , display_name           VARCHAR         NULL
 , notes                  VARCHAR         NULL
-, date_created           Date            NULL
-, date_published         Date            NULL
-, date_updated	         Date            NULL
+, date_created           VARCHAR         NULL
+, date_published         VARCHAR         NULL
+, date_updated	         VARCHAR         NULL
 , publication_year       INT             NULL
 , access_url             VARCHAR         NULL
 , access_type            VARCHAR         NULL
@@ -145,9 +164,9 @@ CREATE TABLE sd.publications(
 , display_name           VARCHAR         NULL
 , citation               VARCHAR         NULL
 , notes                  VARCHAR         NULL
-, date_created           Date            NULL
-, date_published         Date            NULL
-, date_updated	         Date            NULL
+, date_created           VARCHAR         NULL
+, date_published         VARCHAR         NULL
+, date_updated	         VARCHAR         NULL
 , publication_year       INT             NULL
 , added_on               TIMESTAMPTZ     NOT NULL default now()
 );
@@ -192,9 +211,9 @@ CREATE TABLE sd.samples(
 , location_org           VARCHAR         NULL
 , details_url            VARCHAR         NULL
 , notes                  VARCHAR         NULL
-, date_created           Date            NULL
-, date_published         Date            NULL
-, date_updated	         Date            NULL
+, date_created           VARCHAR         NULL
+, date_published         VARCHAR         NULL
+, date_updated	         VARCHAR         NULL
 , publication_year       INT             NULL
 , added_on               TIMESTAMPTZ     NOT NULL default now()
 );

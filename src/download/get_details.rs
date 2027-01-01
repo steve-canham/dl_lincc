@@ -20,6 +20,7 @@ static RE_MDY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>0?[1-9]|1[0
 static RE_MWY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>January|February|March|April|May|June|July|August|September|October|November|December) (?<y>(19|20)[0-9]{2})$").unwrap());
 static RE_MSY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?<y>(19|20)[0-9]{2})$").unwrap());
 static RE_MWDY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>January|February|March|April|May|June|July|August|September|October|November|December) (?<d>[0-9]{1,2}), (?<y>(19|20)[0-9]{2})$").unwrap());
+static RE_MSDY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?<m>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec).? (?<d>[0-9]{1,2}), (?<y>(19|20)[0-9]{2})$").unwrap());
 
 
 // Stud page selectors
@@ -31,8 +32,10 @@ struct StudyPageSelectors {
     pp_entry: Selector,
     entry_hdr: Selector,
     pp_span: Selector,
-    pp_link: Selector,
+    a_link: Selector,
+    side_data: Selector,
 }
+
 static SEL: LazyLock<StudyPageSelectors> = LazyLock::new(|| {
     let s = |css: &str| Selector::parse(css).expect("valid selector");
     StudyPageSelectors {
@@ -41,11 +44,18 @@ static SEL: LazyLock<StudyPageSelectors> = LazyLock::new(|| {
         dd_entry: s("div.col-lg-4 > p"),
         pp_entry: s("div.col-md-12 > p"),
         entry_hdr: s("b"),
-        pp_span:s("span.text-break"),
-        pp_link:s("a"),
-    }
-});
+        pp_span: s("span.text-break"),
+        a_link: s("a"),
+        side_data: s("h2.detail-aside-heading"),
+}});
 
+
+// Struct used locally for primary publishing information
+
+struct PriPub {
+    content: String,
+    link: String
+}
 
 pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result<(), AppError> {
 
@@ -60,15 +70,21 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
     let vec_size = 400;
     let mut studies = Studies::new(vec_size);
     let mut idents = StudyIdentifiers::new(vec_size);
+    let mut titles = StudyTitles::new(vec_size);
     let mut conds =  StudyConditions::new(vec_size);
     let mut ies =  StudyIESStatements::new(vec_size);
     let mut dates =  StudyDates::new(vec_size);
     let mut feats =  StudyFeatures::new(vec_size);
     let mut rels =  StudyRelatedStudies::new(vec_size);
+    let mut objects =  StudyObjects::new(vec_size);
+    let mut samples =  Samples::new(vec_size);
+    let mut sslinks = StudySampleLinks::new(vec_size);
     
     for s in summs {
     
-        let sd_sid = s.acronym;
+        let sd_sid = s.sd_sid;
+
+        // Basic Study record
 
         let mut description = "".to_string();
         if let Some(obs) = s.objectives {
@@ -86,9 +102,11 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
         let page_url = s.biolincc_url.clone();
         let study_type = s.study_type.clone().unwrap_or_default();
         
-        let st = Study {sd_sid:sd_sid.clone(), name: s.name, biolincc_url: s.biolincc_url,
+        let st = Study {sd_sid:sd_sid.clone(), name: s.name.clone(), biolincc_url: s.biolincc_url,
             study_type: s.study_type, cohort_type: s.cohort_type, description: description};
         studies.add(&st);
+
+        // Identifiers
            
         if let Some(bio_id) = s.accession_number {
             let id = StudyIdentifier{sd_sid: sd_sid.clone(), id_value: bio_id, id_type_id: 162}; 
@@ -101,17 +119,32 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
                 idents.add(&id);
             }
         }
-        
+
+        // Titles - assumed both name and acronym are present
+
+        let st = StudyTitle {sd_sid: sd_sid.clone(), title_text: s.name, is_public: Some(true), is_scientific: Some(false), 
+                            is_acronym: Some(false), is_display: Some(true), comment: Some("From the NHBLI Biolincc site".to_string())};
+        titles.add(&st);
+        let st = StudyTitle {sd_sid: sd_sid.clone(), title_text: s.acronym, is_public: Some(false), is_scientific: Some(false), 
+                            is_acronym: Some(true), is_display: Some(false), comment: None};
+        titles.add(&st);
+
+        // Conditions
+                
         if let Some(condition) = s.condition {
             let terms: Vec<&str> = condition.split(';').collect();
             for t in terms {
                 conds.add(&StudyCondition {sd_sid: sd_sid.clone(), condition: t.trim().to_string()});
             }
         }
-    
+
+        // IES like statement in participants field
+        
         if let Some(partic_text) = s.participants {
             ies.add(&StudyIES {sd_sid: sd_sid.clone(), ies_statement: partic_text})
         }
+
+        // Study start and end dates, usually partial
         
         if let Some(d) = s.study_period {
 
@@ -182,6 +215,8 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
 
         }
       
+        // design features, as extracted
+        
         if let Some(f) = s.design {
             
             // Try and extract features
@@ -263,7 +298,7 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
                 }
 
                 if s.has_specimens == Some(true) {
-                    if let Some(mat) = s.material {
+                    if let Some(mat) = &s.material {
                         if mat.contains("DNA") {
                             feats.add(&StudyFeature {sd_sid: sd_sid.clone(), type_id: 32, type_name: "Biospecimens retained".to_string(), 
                                       category_id: 805, category: "Samples with DNA".to_string() })
@@ -296,35 +331,55 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
         // Create record for the Biolincc page itself (Construct Id)
         // Use page_url and type - little other detail available
 
+        let so = StudyObject{
+                        sd_sid: sd_sid.clone(), 
+                        object_id: format!("{sd_sid}/Biolincc summary"),
+                        object_id_type: "Constructed - sd_sid/object_type".to_string(),
+                        object_type: "Biolincc summary".to_string(),
+                        display_name: "NHLBI Biolincc summary".to_string(),
+                        notes: None,
+                        date_created: None,   
+                        date_published: None,   
+                        date_updated: None,   
+                        publication_year: None, 
+                        access_url: Some(page_url.clone()),
+                        access_type: Some("Public".to_string()),   
+                        url_target_type: Some("Web page".to_string())   
+        };
+        objects.add(&so);
+
         // Create record for website if one listed (Construct Id)
         // essentially just the URL and type
 
-        // If has datasets
-        // Construct Id
-        // Set up Dataset record
-        // Construct any restrictions statement from booleans and specific restriction field
-
-        if s.has_data == Some(true) {
-            
+        if let Some(s) = s.website.clone(){
+            let so = StudyObject{
+                        sd_sid: sd_sid.clone(), 
+                        object_id: format!("{sd_sid}/Study website"),
+                        object_id_type: "Constructed - sd_sid/object_type".to_string(),
+                        object_type: "Study website".to_string(),
+                        display_name: "Study website".to_string(),
+                        notes: Some("As listed on Biolinnc - may no longer be available".to_string()),
+                        date_created: None,   
+                        date_published: None,   
+                        date_updated: None,   
+                        publication_year: None, 
+                        access_url: Some(s),
+                        access_type: Some("Public".to_string()),   
+                        url_target_type: Some("Web page".to_string())   
+        };
+            objects.add(&so);
         }
         
-        // If has samples
-        // Set up Samples record
-        // Construct Id
-        // Get list of material as sample type(s)
-        // Construct any restrictions statement from booleans and specific restriction field
-
-        if s.has_specimens == Some(true) {
-            
-        }
-            
-        // scrape study specific page for information on additional documents
-
-        let page_text = scrape_page_text_delayed(client, &page_url, 750, 150).await?;
+                    
+        // scrape study specific page for information on dataset dates, 
+        // primary publications, and additional documents
+        
+        let mut date_ds_last_edited: Option<String> = None;
+        let page_text = scrape_page_text_delayed(client, &page_url, 1200, 150).await?;
         let study_document = Html::parse_document(&page_text);
 
         // First examine details box at top of page
-
+        let mut pri_pubs: Vec<PriPub> = Vec::new();
         let top_box = study_document.select(&SEL.study_box).next().unwrap();
         let box_rows: Vec<ElementRef> = top_box.select(&SEL.box_row).collect();
         
@@ -340,8 +395,9 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
                     let hdrs: Vec<ElementRef> = entries[1].select(&SEL.entry_hdr).collect();
                     if hdrs[0].inner_html() == "Dataset(s) Last Updated" {
                         let inner_text = entries[1].text().collect::<Vec<_>>().join(" ");
-                        let date_last_edit = inner_text.replace("Dataset(s) Last Updated", "").trim().to_string();
-                        info!("DS last edited: {}", date_last_edit);
+                        let date_last_edited = inner_text.replace("Dataset(s) Last Updated", "").trim().to_string();
+                        let (year, month, day) = resolve_date_string(&date_last_edited);
+                        date_ds_last_edited = date_components_to_iso(year, month, day);
                     }
                 }
             }
@@ -356,16 +412,15 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
                 if hdrs[0].inner_html() == "Primary Publication URLs" {
                     let span: Vec<ElementRef> = entries[0].select(&SEL.pp_span).collect();
                     if span[0].inner_html().trim() == "N/A" {
-                        info!("No primary publication data");
+                        //info!("No primary publication data");
                     }
                     else {
                         // process out the <a> elements
-                        let links: Vec<ElementRef> = entries[0].select(&SEL.pp_link).collect(); 
+                        let links: Vec<ElementRef> = entries[0].select(&SEL.a_link).collect(); 
                         for pp_link in links {
-                            let href = pp_link.value().attr("href").unwrap_or_default();
-                            info!("PP link: {href}");
                             let content = pp_link.inner_html().trim().to_string();
-                            info!("PP content: {content}");
+                            let href = pp_link.value().attr("href").unwrap_or_default().to_string();
+                               pri_pubs.push(PriPub{content: content, link: href})
                         }
                     }
                 }
@@ -374,8 +429,140 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
                 }
             }
 
+            let mut pub_num = 0;
+            let mut pub_ref = String::from("");
+            let side_elements: Vec<ElementRef> = study_document.select(&SEL.side_data).collect();
+            for se in side_elements {
+                let header = se.inner_html().trim().to_string();
+                if header.starts_with("<a href") {       // check for an immediate inner <a> tag
+                    let pub_links: Vec<ElementRef> = se.select(&SEL.a_link).collect();
+                    if pub_links.len() > 0 {      // should only be one!
+                        let link_text = pub_links[0].inner_html();
+                        if link_text.starts_with("Study Publications") 
+                        {      
+                            // derive number of pubs listed
+                            // 
+                            info!("Study Publications");
+                            let left_br_slices: Vec<&str> = link_text.split('(').collect();
+                            let num_as_string = left_br_slices[left_br_slices.len() - 1].replace(')', "").trim().to_string();
+                            let pub_num_option = num_as_string.parse::<i32>().ok();
+                            if let Some(n) = pub_num_option { 
+                                pub_num = n;       
+                                pub_ref = pub_links[0].value().attr("href").unwrap_or_default().to_string();   // raw study name ref
+                            }
+                        }
+                    }
+                }
+                
+                if header == "Study Documents" {
+                       info!("Study Documents");
+                       // get next sibling -ul
+                       let ul = se.next_siblings()
+                           .filter_map(ElementRef::wrap)
+                           .next().unwrap();
+                       let docs: Vec<ElementRef> = ul.select(&SEL.a_link).collect();
+                       info!("Num docs: {}", docs.len());
+                       for doc in docs {
+                           let doc_name = doc.inner_html();
+                           let doc_ref = doc.value().attr("href").unwrap_or_default().to_string();
+                           let so = StudyObject{
+                                       sd_sid: sd_sid.clone(), 
+                                       object_id: format!("{sd_sid}/{doc_name}"),
+                                       object_id_type: "Constructed - sd_sid/object_type".to_string(),
+                                       object_type: doc_name.clone(),
+                                       display_name: doc_name,
+                                       notes: None,
+                                       date_created: None,   
+                                       date_published: None,   
+                                       date_updated: None,   
+                                       publication_year: None, 
+                                       access_url: Some(doc_ref),
+                                       access_type: Some("Public".to_string()),   
+                                       url_target_type: Some("Download".to_string())   
+                           };
+                           objects.add(&so);
+                       }
+                    
+                }
+            }
+
+            if pub_num > 0 {        // add the paginatioon 100 at a time
+                
+                info!("{pub_num}\n{pub_ref}");
+                let publications_url = format!("https://biolincc.nhlbi.nih.gov{pub_ref}&d=citation&d=journal&d=pmc&d=pubmed_id&d=publication_date&d=title&page_size=100");
+                process_publication_details(client, &publications_url, pri_pubs).await?;
+            }
+
         }
 
+        // If has datasets - Set up Object record
+        // Construct any restrictions statement from booleans and specific restriction field
+
+        if s.has_data == Some(true) {
+            
+            let notes = get_dataset_comments(s.irb_app_reqd, s.data_comm_rest, s.data_area_rest, s.specific_rest.clone());
+
+            let mut date_published: Option<String> = None;
+            let mut year_published: Option<i32> = None;
+            if let Some(d) = &s.data_open {
+                let (year, month, day) = resolve_date_string(d);
+                date_published = date_components_to_iso(year, month, day);
+                year_published = year;
+            }
+                       
+            let so = StudyObject{
+                        sd_sid: sd_sid.clone(), 
+                        object_id: format!("{sd_sid}/IPD"),
+                        object_id_type: "Constructed - sd_sid/object_type".to_string(),
+                        object_type: "IPD".to_string(),
+                        display_name: "IPD Datasets".to_string(),
+                        notes: notes,
+                        date_created: None,   
+                        date_published: date_published,   
+                        date_updated: date_ds_last_edited,   
+                        publication_year: year_published, 
+                        access_url: Some(page_url.clone()),
+                        access_type: Some("Restricted".to_string()),   
+                        url_target_type: Some("Access procedure (entry point)".to_string())   
+            };
+            objects.add(&so);
+        }
+        
+        // If has samples - Set up Samples record
+        // Construct any restrictions statement from booleans and specific restriction field
+        
+        if s.has_specimens == Some(true) {
+
+            let sample_id = format!("NHLBI-{sd_sid}");
+            let notes = get_sample_comments(s.spec_comm_rest, s.spec_nongen_rest, s.spec_gen_allowed.clone(), 
+                               s.spec_gen_rest, s.specific_rest);
+            
+            let mut date_published: Option<String> = None;
+            let mut year_published: Option<i32> = None;
+            if let Some(d) = &s.data_open {
+                let (year, month, day) = resolve_date_string(d);
+                date_published = date_components_to_iso(year, month, day);
+                year_published = year;
+            }
+            
+            let smp = Sample{
+                    samp_id: sample_id.clone(),
+                    samp_id_type: "Constructed - holding org-sd_sid".to_string(),
+                    display_name: "Samples".to_string(),
+                    material: s.material,
+                    location_org: Some("NHLBI".to_string()),
+                    details_url: Some(page_url.clone()),
+                    notes: notes,
+                    date_created: None,   
+                    date_published: date_published,   
+                    date_updated: None,   
+                    publication_year: year_published, 
+            };
+            samples.add(&smp);
+
+            let sslink = StudySampleLink{sd_sid: sd_sid.clone(), sample_id: sample_id };
+            sslinks.add(&sslink);
+        }
         
         // get url of publications page, construct for use
         
@@ -385,30 +572,35 @@ pub async fn process_summaries(client: &Client, pool: &Pool<Postgres>) -> Result
 
         // Get list of publications
         // First get url of publi8cations page, construct for use
-        
-        let _url = "dummy".to_string();
-        //process_public_details(&url).await?;
 
         n += 1;
-        if n > 10 {break;}
+        if n > 5 {break;}
  
     }
 
     studies.shrink_to_fit();
     idents.shrink_to_fit();
+    titles.shrink_to_fit();
     conds.shrink_to_fit();
     ies.shrink_to_fit();
     dates.shrink_to_fit();
     feats.shrink_to_fit();
     rels.shrink_to_fit();
-
+    objects.shrink_to_fit();
+    samples.shrink_to_fit();
+    sslinks.shrink_to_fit();
+        
     studies.store_data(pool).await?;
     idents.store_data(pool).await?;
+    titles.store_data(pool).await?;
     conds.store_data(pool).await?;
     ies.store_data(pool).await?;
     dates.store_data(pool).await?;
     feats.store_data(pool).await?;
     rels.store_data(pool).await?;
+    objects.store_data(pool).await?;
+    samples.store_data(pool).await?;
+    sslinks.store_data(pool).await?;
     
     Ok(())
 }
@@ -501,6 +693,20 @@ fn resolve_date_string(ds: &str) ->  (Option<i32>, Option<i32>, Option<i32>) {
             month = month_num(s_month);
         }
     }
+    else if RE_MSDY.is_match(ds){       // month long name day num, year
+        if let Some(s_year) = RE_MSDY
+            .captures(ds).and_then(|caps| caps.name("y")).map(|m| m.as_str()) {
+            year = s_year.parse::<i32>().ok();
+        }
+        if let Some(s_month) = RE_MSDY
+            .captures(ds).and_then(|caps| caps.name("m")).map(|m| m.as_str()) {
+            month = month_num(&s_month[0..3]);
+        }
+        if let Some(s_day) = RE_MSDY
+            .captures(ds).and_then(|caps| caps.name("d")).map(|m| m.as_str()) {
+            day = s_day.parse::<i32>().ok();
+        }
+    }
     else if ds == "" {
         // do nothing - keep None values (added to the DB as nulls).
     }
@@ -546,7 +752,121 @@ fn get_date_value(y: Option<i32>, m: Option<i32>, d: Option<i32>) ->  i32 {
     n
 }
 
-/* 
+
+fn date_components_to_iso(year: Option<i32>, month: Option<i32>, day: Option<i32>) ->  Option<String> {
+
+    let mut date_string = String::from("");
+    if let Some(y) = year {
+        date_string = format!("{y}");
+        if let Some(m) = month {
+            date_string = format!("{date_string}-{m}");
+            if let Some(d) = day {
+                date_string = format!("{date_string}-{d}");
+            }
+        }
+    }
+   
+    if date_string == "".to_string() {None} else {Some(date_string)}
+}
+
+
+fn get_dataset_comments (irb_app_reqd: Option<bool>, data_comm_rest: Option<bool>, data_area_rest: Option<bool>, 
+    specific_rest: Option<String>) -> Option<String> {
+
+    let mut irb_notes = "".to_string();
+    if irb_app_reqd == Some(true) {
+        irb_notes = "IRB approval is explicitly required for secondary use of data. ".to_string();
+    }
+
+    let mut ds_notes = "".to_string();
+    if data_comm_rest == Some(true) {
+        if ds_notes == "".to_string() {
+            ds_notes = "Restrictions are reported as being in place for data re-use by commercial companies".to_string();
+        }
+    }
+    if data_area_rest == Some(true) {
+        if ds_notes == "".to_string() {
+            ds_notes = "Restrictions are reported on data use depending on the area of research. ".to_string();
+        }
+        else {
+            ds_notes = format!("{ds_notes}, and depending on the area of research. ");
+        }
+    }
+    else {
+        if ds_notes != "".to_string() {
+            ds_notes = format!("{ds_notes}. ");
+        }
+    }
+
+    let mut spec_notes = "".to_string();
+    if let Some(sp) = specific_rest {
+         if sp.to_lowercase().contains("data") && !sp.to_lowercase().contains("data is unrestricted") {
+             spec_notes = format!("Specifically: {sp}")
+         }
+    }
+    
+    let all_notes = format!("{irb_notes} {ds_notes} {spec_notes}").trim().to_string();
+    if all_notes == "".to_string() {None} else {Some(all_notes)}
+}
+
+
+fn get_sample_comments (spec_comm_rest: Option<bool>, spec_nongen_rest: Option<bool>, 
+                         spec_gen_allowed: Option<String>, spec_gen_rest: Option<bool>, specific_rest: Option<String>) -> Option<String> {
+
+    let mut smp_notes = "".to_string();
+    if spec_comm_rest == Some(true) {
+        smp_notes = "Restrictions are reported as being in place for sample re-use by commercial companies".to_string()
+    }
+    if spec_nongen_rest == Some(true) {
+        if smp_notes == "".to_string() {
+            smp_notes = "Restrictions are reported on specimen use depending on the area of research. ".to_string();
+        }
+        else {
+            smp_notes = format!("{smp_notes}, and depending on the area of research. ");
+        }
+    }
+    else {
+        if smp_notes != "".to_string() {
+            smp_notes = format!("{smp_notes}. ");
+        }
+    }
+
+    
+    let mut gen_notes = "".to_string();
+    if let Some(ga) = spec_gen_allowed  {
+        match ga.as_str() {
+            "Yes" => {gen_notes = "Genetic research with samples reported as allowed".to_string()},
+            "Yes, For Some Specimens" => {gen_notes = "Genetic research using specimens is reported as allowed for some specimens only".to_string()},
+            "No" => {gen_notes = "Genetic research with specimens is explicitly stated as not allowed".to_string()},
+            _ => {},
+        }
+    }
+    if spec_gen_rest == Some(true) {
+        if gen_notes == "".to_string() {
+            gen_notes = "Restrictions are reported on genetic research using specimens. ".to_string();
+        }
+        else {
+            gen_notes = format!("{gen_notes}, with some restrictions on genetic research also being reported. ");
+        }
+    }
+    else {
+        if gen_notes != "".to_string() {
+            gen_notes = format!("{gen_notes}. ");
+        }
+    }
+
+    let mut spec_notes = "".to_string();
+    if let Some(sp) = specific_rest {
+         if sp.to_lowercase().contains("specimen") {
+             spec_notes = format!("Specifically: {sp}")
+         }
+    }
+
+    let all_notes = format!("{smp_notes} {gen_notes} {spec_notes}").trim().to_string();
+    if all_notes == "".to_string() {None} else {Some(all_notes)}
+}
+
+ 
 async fn process_doc_details(_page_text: &str) -> Result<(), AppError> {
 
     
@@ -557,12 +877,15 @@ async fn process_doc_details(_page_text: &str) -> Result<(), AppError> {
 }
 
 
-async fn process_public_details(_public_url: &str) -> Result<(), AppError> {
+async fn process_publication_details(client: &Client, public_url: &String, _pri_pubs: Vec<PriPub>) -> Result<(), AppError> {
 
+    let page_text = scrape_page_text_delayed(client, public_url, 1200, 150).await?;
+    let _study_document = Html::parse_document(&page_text);
+       
     
+    info!("page length: {}", page_text.len());
 
 
     
     Ok(())
 }
-*/

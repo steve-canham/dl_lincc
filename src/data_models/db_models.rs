@@ -1,7 +1,7 @@
-use chrono::NaiveDate;
 
 #[derive(sqlx::FromRow)]
 pub struct StudySumm {
+    pub sd_sid: String,
     pub acronym: String,
     pub name: String,
     pub accession_number: Option<String>,
@@ -23,11 +23,13 @@ pub struct StudySumm {
     pub related: Option<String>,
     
     pub has_data: Option<bool>,     // false, true
+    pub data_open: Option<String>,
     pub irb_app_reqd: Option<bool>,      // false, true
     pub data_comm_rest: Option<bool>,  // No, Yes, Not Applicable
     pub data_area_rest: Option<bool>,   // No, Yes, Not Applicable
 
-    pub has_specimens: Option<bool>,         // false, true          
+    pub has_specimens: Option<bool>,         // false, true     
+    pub spec_open: Option<String>,    
     pub material: Option<String>,
     pub spec_comm_rest: Option<bool>,     // No, Yes, Not Applicable
     pub spec_gen_allowed: Option<String>,   // No, Yes, Yes, For Some specimens, Not Applicable
@@ -46,6 +48,15 @@ pub struct Study {
     pub description: String,
 }
 
+pub struct StudyTitle {
+    pub sd_sid: String,
+    pub title_text: String,
+    pub is_public: Option<bool>,
+    pub is_scientific: Option<bool>,
+    pub is_acronym: Option<bool>,
+    pub is_display: Option<bool>,
+    pub comment: Option<String>,
+}
 
 pub struct StudyIdentifier {
     pub sd_sid: String,
@@ -89,6 +100,9 @@ pub struct StudyDate {
     pub end_day: Option<i32>,
 }
 
+// Dates are reteined as ISO strings, as there is no
+// date manipulation - just descriptive uses. In some
+// cases they may also be partial
 
 pub struct StudyObject {
     pub sd_sid: String,
@@ -97,9 +111,9 @@ pub struct StudyObject {
     pub object_type: String,
     pub display_name: String,
     pub notes: Option<String>,
-    pub date_created: Option<NaiveDate>,   
-    pub date_published: Option<NaiveDate>,   
-    pub date_updated:Option<NaiveDate>,   
+    pub date_created: Option<String>,   
+    pub date_published: Option<String>,   
+    pub date_updated:Option<String>,   
     pub publication_year: Option<i32>, 
     pub access_url: Option<String>,   
     pub access_type: Option<String>,   
@@ -114,9 +128,9 @@ pub struct Publication {
     pub display_name: String,
     pub citation: Option<String>,
     pub notes: Option<String>,
-    pub date_created: Option<NaiveDate>,   
-    pub date_published: Option<NaiveDate>,   
-    pub date_updated:Option<NaiveDate>,   
+    pub date_created: Option<String>,   
+    pub date_published: Option<String>,   
+    pub date_updated:Option<String>,   
     pub publication_year: Option<i32>, 
 }
 
@@ -142,9 +156,9 @@ pub struct Sample {
     pub location_org: Option<String>,
     pub details_url: Option<String>,
     pub notes: Option<String>, 
-    pub date_created: Option<NaiveDate>,   
-    pub date_published: Option<NaiveDate>,   
-    pub date_updated:Option<NaiveDate>,   
+    pub date_created: Option<String>,   
+    pub date_published: Option<String>,   
+    pub date_updated:Option<String>,   
     pub publication_year: Option<i32>, 
 }
 

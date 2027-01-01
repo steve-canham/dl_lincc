@@ -1,13 +1,13 @@
 use crate::data_models::db_models::*;
 use sqlx::{Pool, Postgres, postgres::PgQueryResult};
 use crate::AppError;
-use chrono::NaiveDate;
 
 //////////////////////////////////////////////////////////////////////////////////////
 //  StudySumms
 ////////////////////////////////////////////////////////////////////////////////////// 
 
 pub struct StudySumms {
+    pub sd_sids: Vec<String>,
     pub acronyms: Vec<String>,
     pub names: Vec<String>,
     pub acc_nums: Vec<Option<String>>,
@@ -28,11 +28,13 @@ pub struct StudySumms {
     pub relateds: Vec<Option<String>>,
        
     pub has_datas: Vec<Option<bool>>,     // false, true
+    pub data_opens: Vec<Option<String>>,
     pub irb_app_reqds: Vec<Option<bool>>,      // false, true
     pub data_comm_rests: Vec<Option<bool>>,  // No, Yes, Not Applicable
     pub data_area_rests: Vec<Option<bool>>,   // No, Yes, Not Applicable
     
-    pub has_specimenss: Vec<Option<bool>>,         // false, true          
+    pub has_specimenss: Vec<Option<bool>>,         // false, true    
+    pub spec_opens: Vec<Option<String>>,
     pub materials: Vec<Option<String>>,
     pub spec_comm_rests: Vec<Option<bool>>,     // No, Yes, Not Applicable
     pub spec_gen_alloweds: Vec<Option<String>>,   // No, Yes, Yes, For Some specimens, Not Applicable
@@ -47,6 +49,7 @@ impl StudySumms{
 
     pub fn new(vsize: usize) -> Self {
         StudySumms { 
+            sd_sids: Vec::with_capacity(vsize),
             acronyms: Vec::with_capacity(vsize),
             names: Vec::with_capacity(vsize),
             acc_nums: Vec::with_capacity(vsize),
@@ -67,11 +70,13 @@ impl StudySumms{
             relateds: Vec::with_capacity(vsize),
             
             has_datas: Vec::with_capacity(vsize),     // false, true
+            data_opens: Vec::with_capacity(vsize),   
             irb_app_reqds: Vec::with_capacity(vsize),     // false, true
             data_comm_rests: Vec::with_capacity(vsize),// No, Yes, Not Applicable
             data_area_rests: Vec::with_capacity(vsize),// No, Yes, Not Applicable
             
-            has_specimenss: Vec::with_capacity(vsize),        // false, true          
+            has_specimenss: Vec::with_capacity(vsize),        // false, true       
+            spec_opens: Vec::with_capacity(vsize),
             materials: Vec::with_capacity(vsize),
             spec_comm_rests: Vec::with_capacity(vsize),    // No, Yes, Not Applicable
             spec_gen_alloweds: Vec::with_capacity(vsize), // No, Yes, Yes, For Some specimens, Not Applicable
@@ -83,6 +88,7 @@ impl StudySumms{
     }
 
     pub fn add(&mut self, r: &StudySumm) {
+        self.sd_sids.push(r.sd_sid.clone());         
         self.acronyms.push(r.acronym.clone());
         self.names.push(r.name.clone());
         self.acc_nums.push(r.accession_number.clone());
@@ -103,11 +109,13 @@ impl StudySumms{
         self.relateds.push(r.related.clone());
         
         self.has_datas.push(r.has_data);     // false, true
+        self.data_opens.push(r.data_open.clone());
         self.irb_app_reqds.push(r.irb_app_reqd.clone());
         self.data_comm_rests.push(r.data_comm_rest.clone()); 
         self.data_area_rests.push(r.data_area_rest.clone());
         
-        self.has_specimenss.push(r.has_specimens);       // false, true          
+        self.has_specimenss.push(r.has_specimens);       // false, true       
+        self.spec_opens.push(r.spec_open.clone());     
         self.materials.push(r.material.clone());
         self.spec_comm_rests.push(r.spec_comm_rest.clone());
         self.spec_gen_alloweds.push(r.spec_gen_allowed.clone());
@@ -118,6 +126,7 @@ impl StudySumms{
     }
 
     pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
         self.acronyms.shrink_to_fit();
         self.names.shrink_to_fit();
         self.acc_nums.shrink_to_fit();
@@ -138,11 +147,13 @@ impl StudySumms{
         self.relateds.shrink_to_fit();
         
         self.has_datas.shrink_to_fit();  
+        self.data_opens.shrink_to_fit();  
         self.irb_app_reqds.shrink_to_fit();
         self.data_comm_rests.shrink_to_fit();
         self.data_area_rests.shrink_to_fit();
         
         self.has_specimenss.shrink_to_fit();   
+        self.spec_opens.shrink_to_fit();   
         self.materials.shrink_to_fit();
         self.spec_comm_rests.shrink_to_fit();
         self.spec_gen_alloweds.shrink_to_fit();
@@ -154,16 +165,17 @@ impl StudySumms{
   
     pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
 
-        let sql = r#"INSERT INTO sd.study_summaries(acronym, name, accession_number, biolincc_url, ctrial_ids, study_period, study_type, 
+        let sql = r#"INSERT INTO sd.study_summaries(sd_sid, acronym, name, accession_number, biolincc_url, ctrial_ids, study_period, study_type, 
                         cohort_type, condition, objectives, background, participants, design, website, related, 
-                        has_data, irb_app_reqd, data_comm_rest, data_area_rest, has_specimens, material, spec_comm_rest, 
+                        has_data, data_open, irb_app_reqd, data_comm_rest, data_area_rest, has_specimens, spec_open, material, spec_comm_rest, 
                         spec_gen_allowed, spec_gen_rest, spec_nongen_rest, specific_rest) 
-                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-                        $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
-                        $16::bool[], $17::bool[], $18::bool[], $19::bool[], $20::bool[], $21::text[], $22::bool[], 
-                        $23::text[], $24::bool[], $25::bool[], $26::text[])"#;
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[],
+                        $9::text[], $10::text[], $11::text[], $12::text[], $13::text[], $14::text[], $15::text[], $16::text[],
+                        $17::bool[], $18::text[], $19::bool[], $20::bool[], $21::bool[], $22::bool[], $23::text[], $24::text[], $25::bool[], 
+                        $26::text[], $27::bool[], $28::bool[], $29::text[])"#;
 
         sqlx::query(sql)
+        .bind(&self.sd_sids)    
         .bind(&self.acronyms)
         .bind(&self.names)
         .bind(&self.acc_nums)
@@ -184,11 +196,13 @@ impl StudySumms{
         .bind(&self.relateds)
         
         .bind(&self.has_datas)
+        .bind(&self.data_opens)
         .bind(&self.irb_app_reqds)
         .bind(&self.data_comm_rests)
         .bind(&self.data_area_rests)
         
         .bind(&self.has_specimenss)    
+        .bind(&self.spec_opens)
         .bind(&self.materials)
         .bind(&self.spec_comm_rests)
         .bind(&self.spec_gen_alloweds)
@@ -307,6 +321,74 @@ impl StudyIdentifiers{
         .execute(pool)
         .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
     }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////
+//  StudyTitles
+////////////////////////////////////////////////////////////////////////////////////// 
+
+pub struct StudyTitles {
+    pub sd_sids: Vec<String>,
+        pub title_texts: Vec<String>,
+    pub is_publics: Vec<Option<bool>>,
+    pub is_scientifics: Vec<Option<bool>>,
+    pub is_acronyms: Vec<Option<bool>>,
+    pub is_displays: Vec<Option<bool>>,
+    pub comments: Vec<Option<String>>,
+}
+
+impl StudyTitles{
+
+    pub fn new(vsize: usize) -> Self {
+        StudyTitles { 
+            sd_sids: Vec::with_capacity(vsize),
+            title_texts: Vec::with_capacity(vsize),
+            is_publics: Vec::with_capacity(vsize),
+            is_scientifics: Vec::with_capacity(vsize),
+            is_acronyms: Vec::with_capacity(vsize),
+            is_displays: Vec::with_capacity(vsize),
+            comments: Vec::with_capacity(vsize),
+        }
+    }
+
+    pub fn add(&mut self, r: &StudyTitle) {
+        self.sd_sids.push(r.sd_sid.clone());
+        self.title_texts.push(r.title_text.clone());
+        self.is_publics.push(r.is_public);
+        self.is_scientifics.push(r.is_scientific);
+        self.is_acronyms.push(r.is_acronym);
+        self.is_displays.push(r.is_display);
+        self.comments.push(r.comment.clone());
+    }
+
+    pub fn shrink_to_fit(&mut self) -> () {
+        self.sd_sids.shrink_to_fit();
+        self.title_texts.shrink_to_fit();
+        self.is_publics.shrink_to_fit();
+        self.is_scientifics.shrink_to_fit();
+        self.is_acronyms.shrink_to_fit();
+        self.is_displays.shrink_to_fit();
+        self.comments.shrink_to_fit();
+    }
+  
+    pub async fn store_data(&self, pool : &Pool<Postgres>) -> Result<PgQueryResult, AppError> {
+
+        let sql = r#"INSERT INTO sd.study_titles(sd_sid, title_text, is_public, 
+                        is_scientific, is_acronym, is_display, comment) 
+                        SELECT * FROM UNNEST($1::text[], $2::text[], $3::bool[], $4::bool[],
+                        $5::bool[], $6::bool[], $7::text[])"#;
+        sqlx::query(sql)
+        .bind(&self.sd_sids)
+        .bind(&self.title_texts)
+        .bind(&self.is_publics)
+        .bind(&self.is_scientifics)
+        .bind(&self.is_acronyms)
+        .bind(&self.is_displays)
+        .bind(&self.comments)
+        .execute(pool)
+        .await.map_err(|e| AppError::SqlxError(e, sql.to_string()))
+    }
+
 }
 
 //////////////////////////////////////////////////////////////////////////////////////
@@ -580,9 +662,9 @@ pub struct StudyObjects {
     pub object_types: Vec<String>,
     pub display_names: Vec<String>,
     pub notess: Vec<Option<String>>,
-    pub date_createds: Vec<Option<NaiveDate>>,   
-    pub date_publisheds: Vec<Option<NaiveDate>>,    
-    pub date_updateds:Vec<Option<NaiveDate>>,
+    pub date_createds: Vec<Option<String>>,   
+    pub date_publisheds: Vec<Option<String>>,    
+    pub date_updateds:Vec<Option<String>>,
     pub publication_years: Vec<Option<i32>>,
     pub access_urls: Vec<Option<String>>,
     pub access_types: Vec<Option<String>>,  
@@ -616,9 +698,9 @@ impl StudyObjects{
         self.object_types.push(r.object_type.clone());
         self.display_names.push(r.display_name.clone());
         self.notess.push(r.notes.clone());
-        self.date_createds.push(r.date_created);
-        self.date_publisheds.push(r.date_published);
-        self.date_updateds.push(r.date_updated);
+        self.date_createds.push(r.date_created.clone());
+        self.date_publisheds.push(r.date_published.clone());
+        self.date_updateds.push(r.date_updated.clone());
         self.publication_years.push(r.publication_year);
         self.access_urls.push(r.access_url.clone());
         self.access_types.push(r.access_type.clone());
@@ -647,7 +729,7 @@ impl StudyObjects{
                         display_name, notes, date_created, date_published, date_updated, 
                         publication_year, access_url, access_type, url_target_type) 
                         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
-                        $5::text[], $6::text[], $7::date[], $8::date[], $9::date[], $10::int[],
+                        $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::int[],
                         $11::text[], $12::text[], $13::text[])"#;
         sqlx::query(sql)
         .bind(&self.sd_sids)
@@ -680,9 +762,9 @@ pub struct Publications {
     pub display_names: Vec<String>,
     pub citations: Vec<Option<String>>,
     pub notess: Vec<Option<String>>,
-    pub date_createds: Vec<Option<NaiveDate>>,   
-    pub date_publisheds: Vec<Option<NaiveDate>>, 
-    pub date_updateds: Vec<Option<NaiveDate>>, 
+    pub date_createds: Vec<Option<String>>,   
+    pub date_publisheds: Vec<Option<String>>, 
+    pub date_updateds: Vec<Option<String>>, 
     pub publication_years: Vec<Option<i32>>,
 }
 
@@ -710,9 +792,9 @@ impl Publications{
         self.display_names.push(r.pub_type.clone());
         self.citations.push(r.citation.clone());
         self.notess.push(r.notes.clone());
-        self.date_createds.push(r.date_created);
-        self.date_publisheds.push(r.date_published);
-        self.date_updateds.push(r.date_updated);
+        self.date_createds.push(r.date_created.clone());
+        self.date_publisheds.push(r.date_published.clone());
+        self.date_updateds.push(r.date_updated.clone());
         self.publication_years.push(r.publication_year);
     }
 
@@ -734,7 +816,7 @@ impl Publications{
         let sql = r#"INSERT INTO sd.publications(pub_id, pub_id_type, pub_type, display_name, 
                         citation, notes, date_created, date_published, date_updated, publication_year) 
                         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
-                        $5::text[], $6::text[], $7::date[], $8::date[], $9::date[], $10::int[])"#;
+                        $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::int[])"#;
         sqlx::query(sql)
         .bind(&self.pub_ids)
         .bind(&self.pub_id_types)
@@ -842,9 +924,9 @@ pub struct Samples {
     pub location_orgs: Vec<Option<String>>,
     pub details_urls: Vec<Option<String>>, 
     pub notess: Vec<Option<String>>,
-    pub date_createds: Vec<Option<NaiveDate>>, 
-    pub date_publisheds: Vec<Option<NaiveDate>>, 
-    pub date_updateds:Vec<Option<NaiveDate>>, 
+    pub date_createds: Vec<Option<String>>, 
+    pub date_publisheds: Vec<Option<String>>, 
+    pub date_updateds:Vec<Option<String>>, 
     pub publication_years: Vec<Option<i32>>,
 }
 
@@ -874,9 +956,9 @@ impl Samples{
         self.location_orgs.push(r.location_org.clone());
         self.details_urls.push(r.details_url.clone());
         self.notess.push(r.notes.clone());
-        self.date_createds.push(r.date_created);
-        self.date_publisheds.push(r.date_published);
-        self.date_updateds.push(r.date_updated);
+        self.date_createds.push(r.date_created.clone());
+        self.date_publisheds.push(r.date_published.clone());
+        self.date_updateds.push(r.date_updated.clone());
         self.publication_years.push(r.publication_year);
     }
 
@@ -900,8 +982,8 @@ impl Samples{
                         location_org, details_url, notes,
                         date_created, date_published, date_updated, publication_year) 
                         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[],
-                        $5::text[], $6::text[], $7::text[], $8::date[], $9::date[], 
-                        $10::date[], $11::int[])"#;
+                        $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], 
+                        $10::text[], $11::int[])"#;
         sqlx::query(sql)
         .bind(&self.samp_ids)
         .bind(&self.samp_id_types)

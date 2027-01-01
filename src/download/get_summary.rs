@@ -40,11 +40,13 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
     let relsts_selector = Selector::parse("td._related_studies > div").unwrap();
     
     let hasdata_selector = Selector::parse("td._has_data > div").unwrap();
+    let datadate_selector = Selector::parse("td._date_open_data").unwrap();
     let irbrest_selector = Selector::parse("td._restrictions_irb_approval > div").unwrap();
     let drest_selector = Selector::parse("td._data_restrictions_commuse > div").unwrap();
     let darea_selector = Selector::parse("td._data_restrictions_area_of_research > div").unwrap();
         
     let hasspec_selector = Selector::parse("td._has_specimens > div").unwrap();
+    let specdate_selector = Selector::parse("td._date_open_specimens").unwrap();
     let mat_selector = Selector::parse("td._mat_types > div").unwrap();
     let srest_selector = Selector::parse("td._specimen_restrictions_commuse > div").unwrap();
     let sgenallow_selector = Selector::parse("td._specimen_genetic_allowed > div").unwrap();
@@ -55,7 +57,7 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
         
     let mut n = 0;
     let mut added = 0;
-
+        
     let results_tables: Vec<ElementRef> = document.select(&table_selector).collect();
     match results_tables.len() {
         1 => {},  
@@ -84,6 +86,8 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
             }
 
             if add {   
+
+                let sd_sid = acronym.to_lowercase().replace('-', "_").replace(' ', "_").replace('/', "-");
                
                 let names: Vec<ElementRef> = row.select(&name_selector).collect();
                 let acc_nums: Vec<ElementRef> = row.select(&accnum_selector).collect();
@@ -105,12 +109,15 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
                 let relateds: Vec<ElementRef> = row.select(&relsts_selector).collect();
                 
                 let has_datas: Vec<ElementRef> = row.select(&hasdata_selector).collect();
+                let data_open: Vec<ElementRef> = row.select(&datadate_selector).collect();
                 let irb_app_reqds: Vec<ElementRef> = row.select(&irbrest_selector).collect();
                 let data_comm_rests: Vec<ElementRef> = row.select(&drest_selector).collect();
                 let data_area_rests: Vec<ElementRef> = row.select(&darea_selector).collect();
                 
                 let has_specs: Vec<ElementRef> = row.select(&hasspec_selector).collect();
+                let spec_open: Vec<ElementRef> = row.select(&specdate_selector).collect();
                 let materials: Vec<ElementRef> = row.select(&mat_selector).collect();
+                
                 let spec_comm_rests: Vec<ElementRef> = row.select(&srest_selector).collect();
                 let spec_gen_alloweds: Vec<ElementRef> = row.select(&sgenallow_selector).collect();
                 let spec_gen_rests: Vec<ElementRef> = row.select(&sgenrest_selector).collect();
@@ -119,6 +126,7 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
                 let specific_rests: Vec<ElementRef> = row.select(&spcons_selector).collect();
 
                 let study_summary = StudySumm {
+                    sd_sid: sd_sid,
                     acronym: acronym,
                     name: get_string_from(names),
                     accession_number: get_string_option_from(acc_nums),
@@ -140,11 +148,13 @@ pub async fn obtain_summary_data(response_text: &String, pool: &Pool<Postgres>) 
                     related: get_string_option_from(relateds),
 
                     has_data: get_bool_option(has_datas),  
+                    data_open: get_string_option_from(data_open),
                     irb_app_reqd: get_bool_option(irb_app_reqds),  
                     data_comm_rest: get_bool_option(data_comm_rests),
                     data_area_rest: get_bool_option(data_area_rests), 
                     
                     has_specimens: get_bool_option(has_specs),    
+                    spec_open: get_string_option_from(spec_open),
                     material: get_string_option_from(materials),
                     spec_comm_rest: get_bool_option(spec_comm_rests), 
                     spec_gen_allowed: get_specific_gen_allowed_option(spec_gen_alloweds),                    

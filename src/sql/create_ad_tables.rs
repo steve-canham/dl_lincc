@@ -82,7 +82,7 @@ fn get_ad_sql() -> &'static str {
     , is_scientific          BOOL            NULL
     , is_acronym             BOOL            NULL
     , is_display             BOOL            NULL
-    , comments               VARCHAR         NULL
+    , comment                VARCHAR         NULL
     , added_on               TIMESTAMPTZ     NOT NULL default now()
     );
     CREATE INDEX study_titles_sid ON ad.study_titles(sd_sid);
